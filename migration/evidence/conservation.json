@@ -1,0 +1,20 @@
+{
+  "commits": 1131,
+  "fsck": {
+    "exit": 0,
+    "stderr": "",
+    "stdout": ""
+  },
+  "increment": 131,
+  "independent": "Encrypted external SSD chain restored to a distinct object store. No alternate. Counts exclude session-only automatic refs. No private branch imported.",
+  "objects": 27783,
+  "outside_paths_commits": 29,
+  "outside_private": 2,
+  "private": 86,
+  "projection": "de3276825dab515996b5da8b08866e06de646c7a",
+  "refs": 124,
+  "replay_mapping": "cd94d5daec4e317430c90c9528de8ded6dbbb32acfb51c1448851666bd2d4966",
+  "scope": "7005614782f1893a629201932f5b673aa92c10fc312ec8cbf62ac49a9a52dcfe",
+  "tree": "f268d72b64eff4ed613eea4f07f7b0c1d12c8e76",
+  "trees": 10
+}

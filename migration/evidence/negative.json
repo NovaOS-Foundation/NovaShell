@@ -1,0 +1,172 @@
+[
+  {
+    "case": "empty repository",
+    "expected": "missing locked revision",
+    "invoked_make": false
+  },
+  {
+    "case": "missing blob despite historical copy",
+    "expected": "ecb34078ce34ec29dce6b7cb02f87d699a9004c0",
+    "invoked_make": false
+  },
+  {
+    "case": "false loose blob",
+    "expected": "shell object",
+    "invoked_make": false
+  },
+  {
+    "case": "false commit",
+    "expected": "missing locked revision de3276825dab515996b5da8b08866e06de646c7a",
+    "invoked_make": false
+  },
+  {
+    "case": "false tree",
+    "expected": "hash mismatch f268d72b64eff4ed613eea4f07f7b0c1d12c8e76",
+    "invoked_make": false
+  },
+  {
+    "case": "dirty checkout ignored",
+    "expected": "accept",
+    "invoked_make": false
+  },
+  {
+    "case": "occupied output",
+    "expected": "occupied destination",
+    "invoked_make": false
+  },
+  {
+    "case": "valid gate",
+    "expected": "accept",
+    "invoked_make": true
+  },
+  {
+    "case": "missing repository",
+    "expected": "No such file",
+    "invoked_make": false
+  },
+  {
+    "case": "wrong repository",
+    "expected": "missing locked revision",
+    "invoked_make": false
+  },
+  {
+    "case": "edited input",
+    "expected": "shell input",
+    "invoked_make": false
+  },
+  {
+    "case": "changed mode",
+    "expected": "shell input",
+    "invoked_make": false
+  },
+  {
+    "case": "missing assembled file",
+    "expected": "components/shell/main.rs",
+    "invoked_make": false
+  },
+  {
+    "case": "symlink",
+    "expected": "linked path",
+    "invoked_make": false
+  },
+  {
+    "case": "hardlink",
+    "expected": "unsafe type",
+    "invoked_make": false
+  },
+  {
+    "case": "extra source",
+    "expected": "system source inventory",
+    "invoked_make": false
+  },
+  {
+    "case": "shared network parser modified",
+    "expected": "shell input",
+    "invoked_make": false
+  },
+  {
+    "case": "wrong receipt",
+    "expected": "invalid receipt",
+    "invoked_make": false
+  },
+  {
+    "case": "missing receipt",
+    "expected": ".novashell.json",
+    "invoked_make": false
+  },
+  {
+    "case": "extra system input",
+    "expected": "system source inventory",
+    "invoked_make": false
+  },
+  {
+    "case": "altered novaOS/kernel/build.rs",
+    "expected": "system source inventory",
+    "invoked_make": false
+  },
+  {
+    "case": "altered novaOS/user/storage/runtime.rs",
+    "expected": "system source inventory",
+    "invoked_make": false
+  },
+  {
+    "case": "altered novaOS/user/ethernet/backend.rs",
+    "expected": "NovaOS input",
+    "invoked_make": false
+  },
+  {
+    "case": "altered components/novakernel.lock.json",
+    "expected": "NovaOS input",
+    "invoked_make": false
+  },
+  {
+    "case": "altered components/.novacoreutils.sha256",
+    "expected": "system source inventory",
+    "invoked_make": false
+  },
+  {
+    "case": "missing system receipt",
+    "expected": ".novacoreutils.json",
+    "invoked_make": false
+  },
+  {
+    "case": "extra directory",
+    "expected": "unexpected subdirectory",
+    "invoked_make": false
+  },
+  {
+    "case": "duplicate JSON key",
+    "expected": "duplicate JSON key",
+    "invoked_make": false
+  },
+  {
+    "case": "altered components/LICENSE",
+    "expected": "NovaOS input",
+    "invoked_make": false
+  },
+  {
+    "case": "altered components/Cargo.toml",
+    "expected": "NovaOS input",
+    "invoked_make": false
+  },
+  {
+    "case": "altered components/libraries/terminal_key.rs",
+    "expected": "NovaOS input",
+    "invoked_make": false
+  },
+  {
+    "case": "altered components/libraries/vi_wire.rs",
+    "expected": "system source inventory",
+    "invoked_make": false
+  },
+  {
+    "case": "altered novaOS/tests/vi_memoire.rs",
+    "expected": "shell input",
+    "invoked_make": false
+  },
+  {
+    "case": "restored gate",
+    "expected": "accept",
+    "invoked_make": true
+  }
+]

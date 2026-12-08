@@ -1,0 +1,36 @@
+{
+  "normalization": "none",
+  "origin": "bcc84c7ea1916a2e56d7a6428666500e7f458b2b",
+  "runs": [
+    {
+      "CARGO_PKG_VERSION": "0.20.0",
+      "exit": 1,
+      "sha256": "be33633bd09d234f2184e1b496c378109e08d12210e1f66211780364da88ec84",
+      "side": "base",
+      "target": "aarch64-apple-darwin"
+    },
+    {
+      "CARGO_PKG_VERSION": "0.20.0",
+      "exit": 1,
+      "sha256": "be33633bd09d234f2184e1b496c378109e08d12210e1f66211780364da88ec84",
+      "side": "base",
+      "target": "x86_64-apple-darwin"
+    },
+    {
+      "CARGO_PKG_VERSION": "0.20.0",
+      "exit": 1,
+      "sha256": "be33633bd09d234f2184e1b496c378109e08d12210e1f66211780364da88ec84",
+      "side": "projection",
+      "target": "aarch64-apple-darwin"
+    },
+    {
+      "CARGO_PKG_VERSION": "0.20.0",
+      "exit": 1,
+      "sha256": "be33633bd09d234f2184e1b496c378109e08d12210e1f66211780364da88ec84",
+      "side": "projection",
+      "target": "x86_64-apple-darwin"
+    }
+  ],
+  "status": "historical compile failure; tests not run",
+  "stderr": "error[E0061]: this function takes 4 arguments but 3 arguments were supplied\n   --> tests/documentation_catalogue.rs:126:28\n    |\n126 |                 assert_eq!(doc_options::answer(page.name, &[option], lang), Ok(Some(0)));\n    |                            ^^^^^^^^^^^^^^^^^^^---------------------------- argument #4 of type `bool` is missing\n    |\nnote: function defined here\n   --> tests/../../components/shell/doc_options.rs:17:8\n    |\n 17 | pub fn answer(name: &str, args: &[&str], lang: documentation::Language, focused: bool) -> rt::Result<Option<u64>> {\n    |        ^^^^^^                                                           -------------\nhelp: provide the argument\n    |\n126 |                 assert_eq!(doc_options::answer(page.name, &[option], lang, /* bool */), Ok(Some(0)));\n    |                                                                          ++++++++++++\n\nerror[E0061]: this function takes 4 arguments but 3 arguments were supplied\n   --> tests/documentation_catalogue.rs:130:17\n    |\n130 |                 doc_options::answer(page.name, &[\"--inconnue\"], lang),\n    |                 ^^^^^^^^^^^^^^^^^^^---------------------------------- argument #4 of type `bool` is missing\n    |\nnote: function defined here\n   --> tests/../../components/shell/doc_options.rs:17:8\n    |\n 17 | pub fn answer(name: &str, args: &[&str], lang: documentation::Language, focused: bool) -> rt::Result<Option<u64>> {\n    |        ^^^^^^                                                           -------------\nhelp: provide the argument\n    |\n130 |                 doc_options::answer(page.name, &[\"--inconnue\"], lang, /* bool */),\n    |                                                                     ++++++++++++\n\nerror[E0061]: this function takes 4 arguments but 3 arguments were supplied\n   --> tests/documentation_catalogue.rs:134:17\n    |\n134 |                 doc_options::answer(page.name, &[\"--\", \"--inconnue\"], lang),\n    |                 ^^^^^^^^^^^^^^^^^^^---------------------------------------- argument #4 of type `bool` is missing\n    |\nnote: function defined here\n   --> tests/../../components/shell/doc_options.rs:17:8\n    |\n 17 | pub fn answer(name: &str, args: &[&str], lang: documentation::Language, focused: bool) -> rt::Result<Option<u64>> {\n    |        ^^^^^^                                                           -------------\nhelp: provide the argument\n    |\n134 |                 doc_options::answer(page.name, &[\"--\", \"--inconnue\"], lang, /* bool */),\n    |                                                                           ++++++++++++\n\nerror: aborting due to 3 previous errors\n\nFor more information about this error, try `rustc --explain E0061`.\n"
+}

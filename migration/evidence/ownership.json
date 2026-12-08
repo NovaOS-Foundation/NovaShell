@@ -1,0 +1,1205 @@
+{
+  "common_library": {
+    "components/libraries/command.rs": {
+      "cargo_closure": {
+        "aarch64-unknown-none-softfloat": [
+          "cat",
+          "cp",
+          "head",
+          "libnova_cli",
+          "ls",
+          "mkdir",
+          "more",
+          "mv",
+          "nsh",
+          "probe",
+          "pwd",
+          "rm",
+          "rmdir",
+          "tail",
+          "touch",
+          "vi",
+          "wc"
+        ],
+        "x86_64-unknown-none": [
+          "cat",
+          "cp",
+          "head",
+          "libnova_cli",
+          "ls",
+          "mkdir",
+          "more",
+          "mv",
+          "nsh",
+          "probe",
+          "pwd",
+          "rm",
+          "rmdir",
+          "tail",
+          "touch",
+          "vi",
+          "wc"
+        ]
+      },
+      "owner": "NovaOS",
+      "sha256": "258df913bdac8a50baf7b14513fe720cd17fe6f7b0fbc2f238faaa1e9a983ce0"
+    },
+    "components/libraries/console.rs": {
+      "cargo_closure": {
+        "aarch64-unknown-none-softfloat": [
+          "cat",
+          "cp",
+          "head",
+          "libnova_cli",
+          "ls",
+          "mkdir",
+          "more",
+          "mv",
+          "nsh",
+          "probe",
+          "pwd",
+          "rm",
+          "rmdir",
+          "tail",
+          "touch",
+          "vi",
+          "wc"
+        ],
+        "x86_64-unknown-none": [
+          "cat",
+          "cp",
+          "head",
+          "libnova_cli",
+          "ls",
+          "mkdir",
+          "more",
+          "mv",
+          "nsh",
+          "probe",
+          "pwd",
+          "rm",
+          "rmdir",
+          "tail",
+          "touch",
+          "vi",
+          "wc"
+        ]
+      },
+      "owner": "NovaOS",
+      "sha256": "ec627d40cc5117046a7023cb85c0121cb33dd64d1856fade2ec2679479ca8078"
+    },
+    "components/libraries/directory.rs": {
+      "cargo_closure": {
+        "aarch64-unknown-none-softfloat": [
+          "cat",
+          "cp",
+          "head",
+          "libnova_cli",
+          "ls",
+          "mkdir",
+          "more",
+          "mv",
+          "nsh",
+          "probe",
+          "pwd",
+          "rm",
+          "rmdir",
+          "tail",
+          "touch",
+          "vi",
+          "wc"
+        ],
+        "x86_64-unknown-none": [
+          "cat",
+          "cp",
+          "head",
+          "libnova_cli",
+          "ls",
+          "mkdir",
+          "more",
+          "mv",
+          "nsh",
+          "probe",
+          "pwd",
+          "rm",
+          "rmdir",
+          "tail",
+          "touch",
+          "vi",
+          "wc"
+        ]
+      },
+      "owner": "NovaOS",
+      "sha256": "222bea8dc937db8aaebc14ed977c11a42ede5b768a8c04ea511aa782a0c11f08"
+    },
+    "components/libraries/documentation.rs": {
+      "cargo_closure": {
+        "aarch64-unknown-none-softfloat": [
+          "cat",
+          "cp",
+          "head",
+          "libnova_cli",
+          "ls",
+          "mkdir",
+          "more",
+          "mv",
+          "nsh",
+          "probe",
+          "pwd",
+          "rm",
+          "rmdir",
+          "tail",
+          "touch",
+          "vi",
+          "wc"
+        ],
+        "x86_64-unknown-none": [
+          "cat",
+          "cp",
+          "head",
+          "libnova_cli",
+          "ls",
+          "mkdir",
+          "more",
+          "mv",
+          "nsh",
+          "probe",
+          "pwd",
+          "rm",
+          "rmdir",
+          "tail",
+          "touch",
+          "vi",
+          "wc"
+        ]
+      },
+      "owner": "NovaOS",
+      "sha256": "347bfbdacb105bf4dbb1126f64043f7a1915adb5b073501ddc9971a499d04854"
+    },
+    "components/libraries/documentation_iana.rs": {
+      "cargo_closure": {
+        "aarch64-unknown-none-softfloat": [
+          "cat",
+          "cp",
+          "head",
+          "libnova_cli",
+          "ls",
+          "mkdir",
+          "more",
+          "mv",
+          "nsh",
+          "probe",
+          "pwd",
+          "rm",
+          "rmdir",
+          "tail",
+          "touch",
+          "vi",
+          "wc"
+        ],
+        "x86_64-unknown-none": [
+          "cat",
+          "cp",
+          "head",
+          "libnova_cli",
+          "ls",
+          "mkdir",
+          "more",
+          "mv",
+          "nsh",
+          "probe",
+          "pwd",
+          "rm",
+          "rmdir",
+          "tail",
+          "touch",
+          "vi",
+          "wc"
+        ]
+      },
+      "owner": "NovaOS",
+      "sha256": "c35f68e04eaf7298d8a205d2c680f7e9208c486c248ab10c7039c49dc1cccf80"
+    },
+    "components/libraries/documentation_locale.rs": {
+      "cargo_closure": {
+        "aarch64-unknown-none-softfloat": [
+          "cat",
+          "cp",
+          "head",
+          "libnova_cli",
+          "ls",
+          "mkdir",
+          "more",
+          "mv",
+          "nsh",
+          "probe",
+          "pwd",
+          "rm",
+          "rmdir",
+          "tail",
+          "touch",
+          "vi",
+          "wc"
+        ],
+        "x86_64-unknown-none": [
+          "cat",
+          "cp",
+          "head",
+          "libnova_cli",
+          "ls",
+          "mkdir",
+          "more",
+          "mv",
+          "nsh",
+          "probe",
+          "pwd",
+          "rm",
+          "rmdir",
+          "tail",
+          "touch",
+          "vi",
+          "wc"
+        ]
+      },
+      "owner": "NovaOS",
+      "sha256": "571d84ebce9734ed8cd46b8dc04d9ecca4045a22207fcab150ab50e95426083c"
+    },
+    "components/libraries/focused_input.rs": {
+      "cargo_closure": {
+        "aarch64-unknown-none-softfloat": [],
+        "x86_64-unknown-none": []
+      },
+      "owner": "NovaOS",
+      "sha256": "0088813f557a58d068f20ea1e07e0125c6a1e9e05781f326c9771bf2f8feda96"
+    },
+    "components/libraries/lib.rs": {
+      "cargo_closure": {
+        "aarch64-unknown-none-softfloat": [
+          "cat",
+          "cp",
+          "head",
+          "libnova_cli",
+          "ls",
+          "mkdir",
+          "more",
+          "mv",
+          "nsh",
+          "probe",
+          "pwd",
+          "rm",
+          "rmdir",
+          "tail",
+          "touch",
+          "vi",
+          "wc"
+        ],
+        "x86_64-unknown-none": [
+          "cat",
+          "cp",
+          "head",
+          "libnova_cli",
+          "ls",
+          "mkdir",
+          "more",
+          "mv",
+          "nsh",
+          "probe",
+          "pwd",
+          "rm",
+          "rmdir",
+          "tail",
+          "touch",
+          "vi",
+          "wc"
+        ]
+      },
+      "owner": "NovaOS",
+      "sha256": "0cc09db0e30fa7c199a8b0d9cf0b3a98ebf2d899deef1b6261739aa8398ce13f"
+    },
+    "components/libraries/options.rs": {
+      "cargo_closure": {
+        "aarch64-unknown-none-softfloat": [
+          "cat",
+          "cp",
+          "head",
+          "libnova_cli",
+          "ls",
+          "mkdir",
+          "more",
+          "mv",
+          "nsh",
+          "probe",
+          "pwd",
+          "rm",
+          "rmdir",
+          "tail",
+          "touch",
+          "vi",
+          "wc"
+        ],
+        "x86_64-unknown-none": [
+          "cat",
+          "cp",
+          "head",
+          "libnova_cli",
+          "ls",
+          "mkdir",
+          "more",
+          "mv",
+          "nsh",
+          "probe",
+          "pwd",
+          "rm",
+          "rmdir",
+          "tail",
+          "touch",
+          "vi",
+          "wc"
+        ]
+      },
+      "owner": "NovaOS",
+      "sha256": "a05a239dc072ff1de67e0bef36398bb16412417a4ce1b8b5480f47c409e180d1"
+    },
+    "components/libraries/process.rs": {
+      "cargo_closure": {
+        "aarch64-unknown-none-softfloat": [
+          "cat",
+          "cp",
+          "head",
+          "libnova_cli",
+          "ls",
+          "mkdir",
+          "more",
+          "mv",
+          "nsh",
+          "probe",
+          "pwd",
+          "rm",
+          "rmdir",
+          "tail",
+          "touch",
+          "vi",
+          "wc"
+        ],
+        "x86_64-unknown-none": [
+          "cat",
+          "cp",
+          "head",
+          "libnova_cli",
+          "ls",
+          "mkdir",
+          "more",
+          "mv",
+          "nsh",
+          "probe",
+          "pwd",
+          "rm",
+          "rmdir",
+          "tail",
+          "touch",
+          "vi",
+          "wc"
+        ]
+      },
+      "owner": "NovaOS",
+      "sha256": "003feb42a11a33ef0a71260e4501fcffd4e96fc11023f41ccc484ea2596af346"
+    },
+    "components/libraries/terminal_decode.rs": {
+      "cargo_closure": {
+        "aarch64-unknown-none-softfloat": [],
+        "x86_64-unknown-none": []
+      },
+      "owner": "NovaOS",
+      "sha256": "c77558b8c71544fa6d38fc5959e1194666d2b1f7c2fae12643c06b733055b2ae"
+    },
+    "components/libraries/terminal_key.rs": {
+      "cargo_closure": {
+        "aarch64-unknown-none-softfloat": [
+          "cat",
+          "cp",
+          "head",
+          "libnova_cli",
+          "ls",
+          "mkdir",
+          "more",
+          "mv",
+          "nsh",
+          "probe",
+          "pwd",
+          "rm",
+          "rmdir",
+          "tail",
+          "touch",
+          "vi",
+          "wc"
+        ],
+        "x86_64-unknown-none": [
+          "cat",
+          "cp",
+          "head",
+          "libnova_cli",
+          "ls",
+          "mkdir",
+          "more",
+          "mv",
+          "nsh",
+          "probe",
+          "pwd",
+          "rm",
+          "rmdir",
+          "tail",
+          "touch",
+          "vi",
+          "wc"
+        ]
+      },
+      "owner": "NovaOS",
+      "sha256": "1990888129b9e7914f82afc2e189eb3d3016ebfced668b0b8b447cadd6aef3fa"
+    },
+    "components/libraries/vi_wire.rs": {
+      "cargo_closure": {
+        "aarch64-unknown-none-softfloat": [
+          "cat",
+          "cp",
+          "head",
+          "libnova_cli",
+          "ls",
+          "mkdir",
+          "more",
+          "mv",
+          "nsh",
+          "probe",
+          "pwd",
+          "rm",
+          "rmdir",
+          "tail",
+          "touch",
+          "vi",
+          "wc"
+        ],
+        "x86_64-unknown-none": [
+          "cat",
+          "cp",
+          "head",
+          "libnova_cli",
+          "ls",
+          "mkdir",
+          "more",
+          "mv",
+          "nsh",
+          "probe",
+          "pwd",
+          "rm",
+          "rmdir",
+          "tail",
+          "touch",
+          "vi",
+          "wc"
+        ]
+      },
+      "owner": "novasdk",
+      "sha256": "6bf62a3bfc8fed3630abeb88bc91d31709aa860d1a65b55975c37a1f09ecaac0"
+    }
+  },
+  "files": {
+    "components/LICENSE": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [],
+        "x86_64-unknown-none": []
+      },
+      "other_edges": [],
+      "role": "shared MIT notice"
+    },
+    "components/shell/aliases.rs": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [
+          "nsh"
+        ],
+        "x86_64-unknown-none": [
+          "nsh"
+        ]
+      },
+      "other_edges": [],
+      "role": "compiled input"
+    },
+    "components/shell/bail_client_lab.rs": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [],
+        "x86_64-unknown-none": []
+      },
+      "other_edges": [],
+      "role": "lease probe"
+    },
+    "components/shell/builtins.rs": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [
+          "nsh"
+        ],
+        "x86_64-unknown-none": [
+          "nsh"
+        ]
+      },
+      "other_edges": [],
+      "role": "compiled input"
+    },
+    "components/shell/capabilities.rs": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [
+          "nsh"
+        ],
+        "x86_64-unknown-none": [
+          "nsh"
+        ]
+      },
+      "other_edges": [],
+      "role": "compiled input"
+    },
+    "components/shell/completion.rs": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [
+          "nsh"
+        ],
+        "x86_64-unknown-none": [
+          "nsh"
+        ]
+      },
+      "other_edges": [],
+      "role": "compiled input"
+    },
+    "components/shell/doc_options.rs": {
+      "mixed_test": {
+        "origin": "bcc84c7ea1916a2e56d7a6428666500e7f458b2b",
+        "proof": "catalogue.json",
+        "status": "historical compile failure E0061, tests not run"
+      },
+      "observed": {
+        "aarch64-unknown-none-softfloat": [
+          "nsh"
+        ],
+        "x86_64-unknown-none": [
+          "nsh"
+        ]
+      },
+      "other_edges": [
+        "novaOS/tests/documentation_catalogue.rs"
+      ],
+      "role": "compiled input"
+    },
+    "components/shell/exec_reference_lab.rs": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [],
+        "x86_64-unknown-none": []
+      },
+      "other_edges": [
+        "novaOS/user/novaauth/autorite_qemu/test_sonde_reference.py"
+      ],
+      "role": "admission replay probe"
+    },
+    "components/shell/exec_threads_lab.rs": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [],
+        "x86_64-unknown-none": []
+      },
+      "other_edges": [],
+      "role": "admission thread probe"
+    },
+    "components/shell/executor.rs": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [
+          "nsh"
+        ],
+        "x86_64-unknown-none": [
+          "nsh"
+        ]
+      },
+      "other_edges": [],
+      "role": "compiled input"
+    },
+    "components/shell/glob.rs": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [
+          "nsh"
+        ],
+        "x86_64-unknown-none": [
+          "nsh"
+        ]
+      },
+      "other_edges": [],
+      "role": "compiled input"
+    },
+    "components/shell/history.rs": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [
+          "nsh"
+        ],
+        "x86_64-unknown-none": [
+          "nsh"
+        ]
+      },
+      "other_edges": [],
+      "role": "compiled input"
+    },
+    "components/shell/input.rs": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [
+          "nsh"
+        ],
+        "x86_64-unknown-none": [
+          "nsh"
+        ]
+      },
+      "other_edges": [],
+      "role": "compiled input"
+    },
+    "components/shell/journal.rs": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [
+          "nsh"
+        ],
+        "x86_64-unknown-none": [
+          "nsh"
+        ]
+      },
+      "other_edges": [],
+      "role": "compiled input"
+    },
+    "components/shell/lexer.rs": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [
+          "nsh"
+        ],
+        "x86_64-unknown-none": [
+          "nsh"
+        ]
+      },
+      "other_edges": [],
+      "role": "compiled input"
+    },
+    "components/shell/line_editor.rs": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [
+          "nsh"
+        ],
+        "x86_64-unknown-none": [
+          "nsh"
+        ]
+      },
+      "other_edges": [],
+      "role": "compiled input"
+    },
+    "components/shell/main.rs": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [
+          "nsh"
+        ],
+        "x86_64-unknown-none": [
+          "nsh"
+        ]
+      },
+      "other_edges": [],
+      "role": "compiled input"
+    },
+    "components/shell/manual.rs": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [
+          "nsh"
+        ],
+        "x86_64-unknown-none": [
+          "nsh"
+        ]
+      },
+      "other_edges": [],
+      "role": "compiled input"
+    },
+    "components/shell/netctl.rs": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [
+          "nsh"
+        ],
+        "x86_64-unknown-none": [
+          "nsh"
+        ]
+      },
+      "other_edges": [],
+      "role": "compiled input"
+    },
+    "components/shell/netctl_command.rs": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [
+          "nsh"
+        ],
+        "x86_64-unknown-none": [
+          "nsh"
+        ]
+      },
+      "other_edges": [
+        "novaOS/user/ethernet/client.rs",
+        "novaOS/user/ethernet/config_app.rs"
+      ],
+      "role": "compiled input"
+    },
+    "components/shell/parser.rs": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [
+          "nsh"
+        ],
+        "x86_64-unknown-none": [
+          "nsh"
+        ]
+      },
+      "other_edges": [],
+      "role": "compiled input"
+    },
+    "components/shell/paths.rs": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [
+          "nsh"
+        ],
+        "x86_64-unknown-none": [
+          "nsh"
+        ]
+      },
+      "other_edges": [],
+      "role": "compiled input"
+    },
+    "components/shell/redirect_lab.rs": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [],
+        "x86_64-unknown-none": []
+      },
+      "other_edges": [],
+      "role": "private stream handle probe used by session_auth_lab"
+    },
+    "components/shell/screen_input.rs": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [
+          "nsh"
+        ],
+        "x86_64-unknown-none": [
+          "nsh"
+        ]
+      },
+      "other_edges": [],
+      "role": "compiled input"
+    },
+    "components/shell/script.rs": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [
+          "nsh"
+        ],
+        "x86_64-unknown-none": [
+          "nsh"
+        ]
+      },
+      "other_edges": [],
+      "role": "compiled input"
+    },
+    "components/shell/selection_vfs_lab.rs": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [],
+        "x86_64-unknown-none": []
+      },
+      "other_edges": [],
+      "role": "VFS selection probe"
+    },
+    "components/shell/services.rs": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [
+          "nsh"
+        ],
+        "x86_64-unknown-none": [
+          "nsh"
+        ]
+      },
+      "other_edges": [],
+      "role": "compiled input"
+    },
+    "components/shell/session_auth_lab.rs": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [],
+        "x86_64-unknown-none": []
+      },
+      "other_edges": [
+        "novaOS/user/novaauth/service/exec_admission_profile.py"
+      ],
+      "role": "authenticated launcher probe"
+    },
+    "components/shell/stream_display.rs": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [],
+        "x86_64-unknown-none": []
+      },
+      "other_edges": [],
+      "role": "support for session_auth_lab, not an eighth probe"
+    },
+    "components/shell/transactions_probe.rs": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [],
+        "x86_64-unknown-none": []
+      },
+      "other_edges": [],
+      "role": "transactions-t3-probe, including dependent profiles"
+    },
+    "components/shell/vi.rs": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [
+          "nsh"
+        ],
+        "x86_64-unknown-none": [
+          "nsh"
+        ]
+      },
+      "other_edges": [],
+      "role": "compiled input"
+    },
+    "components/shell/vi_source.rs": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [
+          "nsh"
+        ],
+        "x86_64-unknown-none": [
+          "nsh"
+        ]
+      },
+      "other_edges": [],
+      "role": "compiled input"
+    },
+    "components/vi/buffer.rs": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [
+          "vi",
+          "vi_memoire"
+        ],
+        "x86_64-unknown-none": [
+          "vi",
+          "vi_memoire"
+        ]
+      },
+      "other_edges": [],
+      "role": "compiled input"
+    },
+    "components/vi/editor.rs": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [
+          "vi"
+        ],
+        "x86_64-unknown-none": [
+          "vi"
+        ]
+      },
+      "other_edges": [],
+      "role": "compiled input"
+    },
+    "components/vi/gap.rs": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [
+          "vi",
+          "vi_memoire"
+        ],
+        "x86_64-unknown-none": [
+          "vi",
+          "vi_memoire"
+        ]
+      },
+      "other_edges": [],
+      "role": "compiled input"
+    },
+    "components/vi/history.rs": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [
+          "vi",
+          "vi_memoire"
+        ],
+        "x86_64-unknown-none": [
+          "vi",
+          "vi_memoire"
+        ]
+      },
+      "other_edges": [],
+      "role": "compiled input"
+    },
+    "components/vi/main.rs": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [
+          "vi"
+        ],
+        "x86_64-unknown-none": [
+          "vi"
+        ]
+      },
+      "other_edges": [
+        "novaOS/tests/novafs_t5/probes.py",
+        "novaOS/tests/novafs_t5/meters.py"
+      ],
+      "role": "compiled input"
+    },
+    "components/vi/paging.rs": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [
+          "vi"
+        ],
+        "x86_64-unknown-none": [
+          "vi"
+        ]
+      },
+      "other_edges": [],
+      "role": "compiled input"
+    },
+    "components/vi/screen.rs": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [
+          "vi"
+        ],
+        "x86_64-unknown-none": [
+          "vi"
+        ]
+      },
+      "other_edges": [],
+      "role": "compiled input"
+    },
+    "components/vi/terminal.rs": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [
+          "vi"
+        ],
+        "x86_64-unknown-none": [
+          "vi"
+        ]
+      },
+      "other_edges": [],
+      "role": "compiled input"
+    },
+    "novaOS/tests/vi_memoire.rs": {
+      "observed": {
+        "aarch64-unknown-none-softfloat": [
+          "vi_memoire"
+        ],
+        "x86_64-unknown-none": [
+          "vi_memoire"
+        ]
+      },
+      "other_edges": [
+        "novaOS/Makefile"
+      ],
+      "role": "compiled input"
+    }
+  },
+  "observed_external": {
+    "components/libraries/command.rs": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "258df913bdac8a50baf7b14513fe720cd17fe6f7b0fbc2f238faaa1e9a983ce0"
+    },
+    "components/libraries/console.rs": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "ec627d40cc5117046a7023cb85c0121cb33dd64d1856fade2ec2679479ca8078"
+    },
+    "components/libraries/directory.rs": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "222bea8dc937db8aaebc14ed977c11a42ede5b768a8c04ea511aa782a0c11f08"
+    },
+    "components/libraries/documentation.rs": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "347bfbdacb105bf4dbb1126f64043f7a1915adb5b073501ddc9971a499d04854"
+    },
+    "components/libraries/documentation_iana.rs": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "c35f68e04eaf7298d8a205d2c680f7e9208c486c248ab10c7039c49dc1cccf80"
+    },
+    "components/libraries/documentation_locale.rs": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "571d84ebce9734ed8cd46b8dc04d9ecca4045a22207fcab150ab50e95426083c"
+    },
+    "components/libraries/lib.rs": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "0cc09db0e30fa7c199a8b0d9cf0b3a98ebf2d899deef1b6261739aa8398ce13f"
+    },
+    "components/libraries/options.rs": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "a05a239dc072ff1de67e0bef36398bb16412417a4ce1b8b5480f47c409e180d1"
+    },
+    "components/libraries/process.rs": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "003feb42a11a33ef0a71260e4501fcffd4e96fc11023f41ccc484ea2596af346"
+    },
+    "components/libraries/terminal_key.rs": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "1990888129b9e7914f82afc2e189eb3d3016ebfced668b0b8b447cadd6aef3fa"
+    },
+    "components/libraries/vi_wire.rs": {
+      "mode": "100644",
+      "owner": "novasdk",
+      "sha256": "6bf62a3bfc8fed3630abeb88bc91d31709aa860d1a65b55975c37a1f09ecaac0"
+    },
+    "novaOS/abi/bulk_call.rs": {
+      "mode": "100644",
+      "owner": "novasdk",
+      "sha256": "593f687d53e409fc4f39495170fd8360959e8a55d0a10b098774459a0b44b6c3"
+    },
+    "novaOS/abi/file_tx.rs": {
+      "mode": "100644",
+      "owner": "novasdk",
+      "sha256": "887c3c0ed5c3066a6fb5e678a1c82c492c33850b8670708e53358f3e8be161b6"
+    },
+    "novaOS/abi/files.rs": {
+      "mode": "100644",
+      "owner": "novasdk",
+      "sha256": "a4d60efae254fc3db7d62ec2079d1d0262c647992ccb38c15dbfa4f218264d4b"
+    },
+    "novaOS/abi/generated/instances.rs": {
+      "mode": "100644",
+      "owner": "novasdk",
+      "sha256": "201c2fd600bb5f52163fa84b3ec0c2b70222feb48270378e74325d67ab71203e"
+    },
+    "novaOS/abi/generated/terminal.rs": {
+      "mode": "100644",
+      "owner": "novasdk",
+      "sha256": "5a874573804c8149c2c1c3589888cf57e0cfcffd673020d74b8b4cc3eff3023e"
+    },
+    "novaOS/abi/instances.rs": {
+      "mode": "100644",
+      "owner": "novasdk",
+      "sha256": "498b76618a60fe59784ff0e4258cd5e016754363cb9b9c03814b9922b7b5112e"
+    },
+    "novaOS/abi/native.rs": {
+      "mode": "100644",
+      "owner": "novasdk",
+      "sha256": "f12506b581f88eca89dea068dab0083e827171afb534ab76bc831cd2933350a7"
+    },
+    "novaOS/abi/net_auto.rs": {
+      "mode": "100644",
+      "owner": "novasdk",
+      "sha256": "036521f02154bb98349bee7c14b71402bb50c5e100939e776f1d8337ac4127ae"
+    },
+    "novaOS/abi/net_config.rs": {
+      "mode": "100644",
+      "owner": "novasdk",
+      "sha256": "e17a5e075fee2966d3add55e55c770e6bf88faa2e0026b735a06d000864f0926"
+    },
+    "novaOS/abi/service_caps.rs": {
+      "mode": "100644",
+      "owner": "novasdk",
+      "sha256": "e94e782ae9225ef758855ef4a27f01c707106039b2f22e2e1e6c8750e5ddc876"
+    },
+    "novaOS/abi/service_process.rs": {
+      "mode": "100644",
+      "owner": "novasdk",
+      "sha256": "2527242ef44157f7c0b0f00db89cccc5154dd0a6400d0e220cf661bab2ed5e2e"
+    },
+    "novaOS/abi/tcp.rs": {
+      "mode": "100644",
+      "owner": "novasdk",
+      "sha256": "2babd96f025f8343680dc59cf2296eb60289761926682de38bc5cc194643a46c"
+    },
+    "novaOS/abi/terminal.rs": {
+      "mode": "100644",
+      "owner": "novasdk",
+      "sha256": "10a674e5ade4f93d9a82d3e33bc8ee539443a32b2b116a33cffaa31c50aa4952"
+    },
+    "novaOS/abi/udp.rs": {
+      "mode": "100644",
+      "owner": "novasdk",
+      "sha256": "cbf6a9bc0dbabf9994901e5ac4d82d078a1981156db61841d328ff46e0687c54"
+    },
+    "novaOS/libs/nova-system/src/files.rs": {
+      "mode": "100644",
+      "owner": "novasdk",
+      "sha256": "140b4cedf74fb327b62632f6ce47136150530852804a04488f8fc095acf39246"
+    },
+    "novaOS/libs/nova-system/src/files/transactions.rs": {
+      "mode": "100644",
+      "owner": "novasdk",
+      "sha256": "ec4a34f362c7a3384644920ca0afa0780bbbf2a9de7010cac4a7e72f6b22ff0f"
+    },
+    "novaOS/libs/nova-system/src/ipc.rs": {
+      "mode": "100644",
+      "owner": "novasdk",
+      "sha256": "4f4abde92da3743005d5d19f4c8e993aaebc6ab43d9ecfd404d74986cd763883"
+    },
+    "novaOS/libs/nova-system/src/lib.rs": {
+      "mode": "100644",
+      "owner": "novasdk",
+      "sha256": "25203e80f1ed9309ebc14c9949ad96b8ab82f6813d51e7cb3af1340d7ecc574c"
+    },
+    "novaOS/libs/nova-system/src/network.rs": {
+      "mode": "100644",
+      "owner": "novasdk",
+      "sha256": "86c940d17c131170ff7a9e37a6c132aca7dad8d4f3e05829b3fbaacebaced890"
+    },
+    "novaOS/libs/nova-system/src/process.rs": {
+      "mode": "100644",
+      "owner": "novasdk",
+      "sha256": "971a14f198f9aeb7de4bf3fc2a771cf766a8b4572de287a43e96d10da32230a7"
+    },
+    "novaOS/libs/nova-system/src/sync.rs": {
+      "mode": "100644",
+      "owner": "novasdk",
+      "sha256": "4acfca08a0c33dbbdbd860440a8de446601f6cf7c5d264718e16745ad9279fe6"
+    },
+    "novaOS/libs/nova-system/src/tcp.rs": {
+      "mode": "100644",
+      "owner": "novasdk",
+      "sha256": "03ec603aa7795613ad11741455a4f6dcc622bc0d8fecaf5b10bc6c30874a033f"
+    },
+    "novaOS/libs/nova-system/src/thread.rs": {
+      "mode": "100644",
+      "owner": "novasdk",
+      "sha256": "ec0620fda4c42d7b7280ab5083c25361baa835703ce479e1c99dd3cb53d0dae7"
+    },
+    "novaOS/libs/nova-system/src/udp.rs": {
+      "mode": "100644",
+      "owner": "novasdk",
+      "sha256": "c6f1ce3ed9be660f4f62ad95b2da572f5fa1ab80dee10edbb0c7308a7e66cf33"
+    },
+    "novaOS/user/gate.rs": {
+      "mode": "100644",
+      "owner": "novasdk",
+      "sha256": "584b7c2828190c8b4a33a6722d948cb013454612016e1ec97dc315efef2b6b8e"
+    },
+    "novaOS/user/heap.rs": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "dd44c5d0c16dcdc65f6b8ff5ca9d36408e7d1fbff22e67b6c5503e09a3c59524"
+    },
+    "novaOS/user/services/journal_wire.rs": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "74934fbc75dde9dcc08ce43ce72281fb11a86003eb0f649bfa6800120126bc5b"
+    },
+    "novaOS/user/services/protocol.rs": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "352566d9b732ef76aab8939cf9dc93a1ec48e971ef89e6f628c97c55ded5e454"
+    },
+    "novaOS/user/storage/client_io.rs": {
+      "mode": "100644",
+      "owner": "novasdk",
+      "sha256": "062f449a9dc6af93e38bbb5a0fdcecc087d5e3a409959dd322436892c58fd8f1"
+    },
+    "novaOS/user/storage/file_transactions.rs": {
+      "mode": "100644",
+      "owner": "novasdk",
+      "sha256": "22082ebd0161715691a07bff5e9ba7e75b4ead8501504610b9148b0d00003237"
+    },
+    "novaOS/user/storage/fileapi.rs": {
+      "mode": "100644",
+      "owner": "novasdk",
+      "sha256": "897467612cf6b90c9e8602e6878b732fa95601d03d0fd80453f64d00d6595afd"
+    },
+    "novaOS/user/storage/runtime.rs": {
+      "mode": "100644",
+      "owner": "novasdk",
+      "sha256": "50b4867206bb9567cc2ae716d600cbbb2a811c0989ae51fd35716be07dd19379"
+    }
+  },
+  "scope": "Cargo and rustc dep-info closures, plus reviewed mixed source and test links. No execution or exhaustive discovery of dynamic readers is implied."
+}
