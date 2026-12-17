@@ -79,6 +79,8 @@ pub struct Engine<'a> {
     pid: String,
     left: usize,
     history: &'a super::history::History,
+    #[cfg(feature = "novaauth-sessions-lab")]
+    login: &'a mut super::session_auth_lab::Login,
     #[cfg(feature = "nsh-hid-6e")]
     pub input: Option<&'a mut super::input::Input>,
 }
@@ -86,11 +88,14 @@ impl<'a> Engine<'a> {
     pub fn new(
         fs: &'a mut Client,
         test: bool,
+        #[cfg(feature = "novaauth-sessions-lab")] login: &'a mut super::session_auth_lab::Login,
         history: &'a super::history::History,
     ) -> rt::Result<Self> {
         Ok(Self {
             fs,
             test,
+            #[cfg(feature = "novaauth-sessions-lab")]
+            login,
             pid: rt::value(rt::call(rt::PROCESS_ID, 0, 0, 0))?.to_string(),
             left: STEPS,
             history,
@@ -150,7 +155,83 @@ impl<'a> Engine<'a> {
         depth: usize,
         loops: usize,
     ) -> rt::Result<Flow> {
+        #[cfg(feature = "novaauth-sessions-lab")]
+        {
+            self.login.french = matches!(f.vars.get("LANG").map(|(tag,_)|tag.as_str()),
+                Some("fr" | "fr-FR" | "fr-CA"));
+        }
         match cmd {
+            #[cfg(feature = "novaauth-sessions-lab")]
+            Command::Redirect(left, right) => {
+                let mut stages = Vec::new();
+                let mut paths: [Option<String>;6] = Default::default();
+                for (i, stage) in core::iter::once(left).chain(right.as_ref()).enumerate() {
+                    let name = f.word(stage.words[0], &self.pid)?.text;
+                    let mut words = self.words(f, &stage.words[1..])?;
+                    let name = f.aliases.expand(name, &mut words, |s| f.word(s, &self.pid))?;
+                    let leaf = crate::session_auth_lab::installed_name(&name, self.fs)?.ok_or(rt::BAD_ARGUMENT)?;
+                    stages.push((String::from(leaf), glob::arguments(self.fs, &words)?));
+                    for (fd, raw) in stage.paths.iter().enumerate() {
+                        if let Some(raw) = raw {
+                            let word = f.word(raw, &self.pid)?;
+                            if word.text.is_empty() || glob::has_pattern(&word) { return Err(rt::BAD_ARGUMENT); }
+                            paths[3*i+fd] = Some(word.text);
+                        }
+                    }
+                }
+                self.login.redirected(self.fs, &stages, &paths).map(Flow::Status)
+            }
+            #[cfg(feature = "novaauth-sessions-lab")]
+            Command::Pipe(left, right) => {
+                if !self.fs.has_ports() { return Err(rt::DENIED); }
+                let rname=f.word(right[0],&self.pid)?.text;
+                if !matches!(rname.as_str(),"head"|"wc") {
+                    let mut stages = Vec::new();
+                    for raw in [left,right] {
+                        let name=f.word(raw[0],&self.pid)?.text;
+                        let mut words=self.words(f,&raw[1..])?;
+                        let name=f.aliases.expand(name,&mut words,|s|f.word(s,&self.pid))?;
+                        let leaf=crate::session_auth_lab::installed_name(&name,self.fs)?.ok_or(rt::BAD_ARGUMENT)?;
+                        let args=glob::arguments(self.fs,&words)?;
+                        stages.push((String::from(leaf),args));
+                    }
+                    return self.login.pipeline(&stages[0],&stages[1]).map(Flow::Status);
+                }
+                let consumer = match rname.as_str() {
+                    "head" => executor::PipeReader::FirstLine,
+                    "wc" => executor::PipeReader::Count,
+                    _ => return Err(rt::BAD_ARGUMENT),
+                };
+                let (_, reader_name, options) = consumer.spec();
+                let mut stages = Vec::new();
+                let mut names = Vec::new();
+                for raw in [left, right] {
+                    let name = f.word(raw[0], &self.pid)?.text;
+                    let mut words = self.words(f, &raw[1..])?;
+                    let name = f.aliases.expand(name, &mut words, |s| f.word(s, &self.pid))?;
+                    names.push(name);
+                    stages.push(words);
+                }
+                // L'aide publique et les options invalides précèdent les accès P9.
+                let lang = nova_cli::documentation::Language::from_tag(
+                    f.vars.get("LANG").map(|(tag, _)| tag.as_str()));
+                if names[1] != reader_name { return Err(rt::BAD_ARGUMENT); }
+                let producer = Program::named(&names[0], false).ok_or(rt::DENIED)?;
+                for (name, words) in names.iter().zip(&stages) {
+                    let literal: Vec<_> = words.iter().map(|w| {
+                        if glob::has_pattern(w) { "0" } else { w.text.as_str() }
+                    }).collect();
+                    if let Some(code) = super::doc_options::answer(name, &literal, lang, !self.fs.has_ports())? {
+                        return Ok(Flow::Status(code));
+                    }
+                }
+                if !stages[1].iter().map(|w| w.text.as_str()).eq(options.iter().copied()) {
+                    return Err(rt::BAD_ARGUMENT);
+                }
+                let args = glob::arguments(self.fs, &stages[0])?;
+                crate::selection_vfs_lab::run(self.login,self.fs,producer,&args,consumer).map(Flow::Status)
+            }
+            #[cfg(not(feature = "novaauth-sessions-lab"))]
             Command::Pipe(left, right) => {
                 if !self.fs.has_ports() { return Err(rt::DENIED); }
                 let consumer = match right[0] {
@@ -334,6 +415,13 @@ impl<'a> Engine<'a> {
                 return Ok(Flow::Status(0));
             }
             if name == "man" {
+                // Résoudre et autoriser normalement l'ELF. Aucun catalogue de
+                // commandes administratives n'est compilé dans nsh.
+                #[cfg(feature = "novaauth-sessions-lab")]
+                if let [app] = literal.as_slice()
+                    && nova_cli::documentation::lookup(app).is_none() {
+                    return self.login.execute(app, &["man"]).map(Flow::Status);
+                }
                 let args = literal.strip_prefix(&["--"]).unwrap_or(&literal);
                 if focused {
                     let Some((name, topic)) = args.split_first() else { return Err(rt::BAD_ARGUMENT); };
@@ -413,6 +501,12 @@ impl<'a> Engine<'a> {
         let args = glob::arguments(self.fs, &words)?;
         let argv: Vec<_> = args.iter().map(String::as_str).collect();
         let code = match name.as_str() {
+            #[cfg(feature = "novaauth-sessions-lab")] "install" => self.login.install(&argv)?,
+            #[cfg(feature = "novaauth-sessions-lab")] "raccord-test" => crate::selection_vfs_lab::probe(self.login,self.fs,&argv)?,
+            #[cfg(feature = "novaauth-sessions-lab")] "redir-test" => self.login.verify_redirect(self.fs,&argv)?,
+            #[cfg(feature = "novaauth-sessions-lab")] "relay-test" => self.login.exercise_relay(&argv)?,
+            #[cfg(feature = "novaauth-sessions-lab")] "ticket-test" => self.login.ticket_probe(&argv)?,
+            #[cfg(feature = "novaauth-sessions-lab")] "membership-test" => self.login.membership_probe(self.fs,&argv)?,
             "resolve" => {
                 let mut cmd=Vec::with_capacity(argv.len()+1);
                 cmd.push("resolve");cmd.extend_from_slice(&argv);
@@ -475,9 +569,23 @@ impl<'a> Engine<'a> {
                 }
                 0
             }
+            #[cfg(not(feature = "novaauth-sessions-lab"))]
             "echo" => {
                 console::printable(tty::OUTPUT, &args.join(" "))?;
                 console::write(tty::OUTPUT, "\n")?;
+                0
+            }
+            #[cfg(feature = "novaauth-sessions-lab")]
+            "echo" => {
+                let text=args.join(" ");
+                if args.len()==1 && r2_status_marker(&text) {
+                    // Le PID vient du noyau. Refuser toute erreur/quota DEBUG,
+                    // sans reconstruire ni inventer un statut côté hôte.
+                    rt::value(rt::call(rt::DEBUG_WRITE,text.as_ptr() as u64,text.len() as u64,0))?;
+                } else {
+                    console::printable(tty::OUTPUT, &text)?;
+                    console::write(tty::OUTPUT, "\n")?;
+                }
                 0
             }
             "test" | "[" => {
@@ -501,6 +609,21 @@ impl<'a> Engine<'a> {
             },
             _ if let Some(p) = Program::named(&name, self.test) => {
                 executor::execute(self.fs, p, &args, self.test)?
+            }
+            #[cfg(feature = "novaauth-sessions-lab")]
+            _ if let Some(leaf) = crate::session_auth_lab::installed_name(&name, self.fs)? => {
+                match self.login.execute(leaf, &argv) {
+                    Ok(code) => code,
+                    Err(w::NOT_FOUND) => {
+                        console::write(tty::ERROR,"commande inconnue\n")?;
+                        127
+                    }
+                    Err(rt::DENIED) => {
+                        console::write(tty::ERROR,"exécutable absent ou accès refusé\n")?;
+                        126
+                    }
+                    Err(err) => return Err(err),
+                }
             }
             _ if name.contains('/') && args.is_empty() => match self.file(f, &name, depth, true) {
                 Err(w::NOT_FOUND) => {
@@ -578,4 +701,14 @@ impl<'a> Engine<'a> {
             _ => Err(rt::BAD_ARGUMENT),
         }
     }
+}
+
+#[cfg(feature = "novaauth-sessions-lab")]
+fn r2_status_marker(text:&str)->bool {
+    if text.len()>64 {return false;}
+    let Some(body)=text.strip_prefix("NXR2_").and_then(|s|s.strip_suffix("__FIN")) else {return false;};
+    let Some((step,status))=body.split_once('_') else {return false;};
+    !step.is_empty() && !status.is_empty()
+        && step.bytes().all(|b|b.is_ascii_digit())
+        && status.bytes().all(|b|b.is_ascii_digit())
 }

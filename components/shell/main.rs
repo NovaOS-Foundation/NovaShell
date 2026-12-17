@@ -36,7 +36,18 @@ mod transactions_t5_probe;
 #[cfg(feature = "transactions-t4-replay")]
 #[path = "../../novaOS/tests/novafs_t4/client.rs"]
 mod recovery_probe;
+#[cfg(feature = "novaauth-sessions-lab")]
+mod session_auth_lab;
+#[cfg(feature = "novaauth-sessions-lab")]
+mod exec_reference_lab;
+#[cfg(feature = "novaauth-sessions-lab")]
+mod selection_vfs_lab;
+#[cfg(feature = "novaauth-sessions-lab")]
+mod stream_display;
 mod vi;
+#[cfg(feature = "novaauth-sessions-lab")]
+#[path = "../../novaOS/user/novaauth/service/administration_bob_shell.rs"]
+mod administration_bob;
 
 fn error_text(lang: nova_cli::documentation::Language, code: u64, legacy: bool) -> alloc::string::String {
     if legacy { return alloc::format!("erreur : {}\n", console::reason(code)); }
@@ -57,6 +68,11 @@ fn error_text(lang: nova_cli::documentation::Language, code: u64, legacy: bool) 
 }
 
 fn session() -> rt::Result<()> {
+    // Banc NovaAuth R2 : session de Bob et shell authentifié (QEMU uniquement).
+    #[cfg(feature = "novaauth-sessions-lab")]
+    if rt::config(2) == 24 { return administration_bob::session(); }
+    #[cfg(feature = "novaauth-sessions-lab")]
+    let mut login = session_auth_lab::Login::default();
     let config = rt::config(1);
     #[cfg(feature = "transactions-t3-probe")]
     if config == 0x7433616c {
@@ -108,6 +124,21 @@ fn session() -> rt::Result<()> {
         let input_line = line_editor::line(&mut input, &history, &mut fs, &frame.aliases, "nsh> ", false);
         let result = (|| {
             let mut source = input_line?;
+            #[cfg(feature = "novaauth-sessions-lab")]
+            {
+                if let Some(status) = exec_reference_lab::intercept(&source)? {
+                    frame.status = status;
+                    return Ok(script::Flow::Status(status));
+                }
+                // Action interactive explicite, isolée de toute liste ou transaction en cours.
+                if source.trim() == "session reauthentifier" {
+                    login.reauthenticate()?;
+                    frame.status = 0;
+                    console::write(tty::OUTPUT, "NovaAuth : nouvelle session authentifiée\n")?;
+                    return Ok(script::Flow::Status(0));
+                }
+                login.authenticate()?;
+            }
             // Literal arguments stay out of the focused history unless their owner
             // explicitly marks this line as public. Multiline input is never recorded.
             let record = !focused || (!input.private && (input.remember ||
@@ -138,7 +169,10 @@ fn session() -> rt::Result<()> {
                 }
             };
             if focused && record && !multiline { history.remember(&source)?; }
+            #[cfg(not(feature = "novaauth-sessions-lab"))]
             let mut engine = script::Engine::new(&mut fs, test, &history)?;
+            #[cfg(feature = "novaauth-sessions-lab")]
+            let mut engine = script::Engine::new(&mut fs, test, &mut login, &history)?;
             #[cfg(feature = "nsh-hid-6e")]
             if focused { engine.input = Some(&mut input); }
             let result = engine.list(&mut frame, &program, 0, 0);
@@ -179,6 +213,8 @@ fn session() -> rt::Result<()> {
             }
         }
     };
+    #[cfg(feature = "novaauth-sessions-lab")]
+    login.close()?;
     if rt::config(11) != 0 {
         // Le seul lanceur de cette session ferme son portefeuille avant le volume
         // qui assure la purge des vues privées. Le noyau authentifie l'appelant.

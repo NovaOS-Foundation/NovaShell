@@ -10,6 +10,7 @@ impl Grant {
             handle: None,
         }
     }
+    #[cfg(not(feature = "novaauth-sessions-lab"))]
     pub fn select(&mut self, fs: &mut Client, operand: &Operand) -> rt::Result<()> {
         let (scope, handle, leaf) = match operand {
             Operand::Edit(_) => return Err(rt::BAD_ARGUMENT),
@@ -103,6 +104,117 @@ impl Grant {
                 (scope, dir, alloc::string::String::from(name))
             }
         };
+        self.delegate(fs, scope, handle, leaf.as_bytes())
+    }
+    #[cfg(feature = "novaauth-sessions-lab")]
+    pub fn select(&mut self, fs: &mut Client, operand: &Operand) -> rt::Result<()> {
+        self.select_mode(fs, operand, None)
+    }
+    #[cfg(feature = "novaauth-sessions-lab")]
+    pub(super) fn select_private(&mut self, fs:&mut Client,operand:&Operand,key:u64)->rt::Result<()>{
+        if !matches!(operand,Operand::Batch(..)){return Err(rt::DENIED);}
+        self.select_mode(fs,operand,Some(key))
+    }
+    // La clé de sélection privée n'existe que dans le banc NovaAuth R2.
+    #[cfg(feature = "novaauth-sessions-lab")]
+    fn select_mode(&mut self, fs: &mut Client, operand: &Operand, key: Option<u64>) -> rt::Result<()> {
+        let (scope, handle, leaf) = match operand {
+            Operand::Edit(_) => return Err(rt::BAD_ARGUMENT),
+            Operand::Info(_) | Operand::Noop => return Ok(()),
+            Operand::Batch(opts, program) => {
+                use nova_cli::command::Program::*;
+                fs.simple(w::STAGE, 0)?;
+                let default = ["."];
+                let paths = if opts.files.is_empty() {
+                    &default[..]
+                } else {
+                    &opts.files
+                };
+                for (i, path) in paths.iter().enumerate() {
+                    let role = match program {
+                        Ls if opts.has(b'R') => w::SELECT_TREE,
+                        Ls => w::SELECT_LIST,
+                        Cp if i == 0 && (opts.has(b'R') || opts.has(b'r')) => w::SELECT_COPY_TREE,
+                        Cp if i == 0 => w::SELECT_FILE,
+                        Cp if opts.has(b'R') || opts.has(b'r') => w::SELECT_COPY_DEST,
+                        Cp => w::SELECT_NEW,
+                        Mv if i == 0 => w::SELECT_FROM,
+                        Mv => w::SELECT_TO,
+                        Touch => w::SELECT_TOUCH,
+                        Cat | Head | Tail | Wc | More => w::SELECT_FILE,
+                        _ => return Err(rt::BAD_ARGUMENT),
+                    };
+                    if role == w::SELECT_FROM {
+                        mutable_leaf(path)?;
+                    }
+                    let path = super::paths::resolve(fs, path)?;
+                    fs.at(w::STAGE, 0, path.as_bytes(), role)?;
+                }
+                (w::GROUP, 0, alloc::string::String::new())
+            }
+            Operand::Cwd | Operand::Probe("revocation" | "droits") => {
+                (w::CWD_VIEW, 0, alloc::string::String::new())
+            }
+            Operand::Probe("stat") => {
+                fs.simple(w::STAGE, 0)?;
+                fs.at(w::STAGE, 0, b".", w::SELECT_LIST)?;
+                (w::GROUP, 0, alloc::string::String::new())
+            }
+            Operand::Probe(
+                probe @ ("arbre" | "vide" | "ancien-retrait" | "arbre-revoque" | "vide-revoque"),
+            ) => {
+                let (scope, name, extra) = match *probe {
+                    "arbre" | "arbre-revoque" => (w::REMOVE_TREE, "probe-arbre", w::ENUMERATE),
+                    "vide" => (w::REMOVE_EMPTY_DIR, "probe-vide", 0),
+                    "vide-revoque" => (w::REMOVE_EMPTY_DIR, "probe-arbre", 0),
+                    _ => (w::REMOVE_ENTRY, "temoin", 0),
+                };
+                let dir = fs.directory(0, b".", w::TRAVERSE | w::REMOVE | extra)?;
+                self.handle = Some((dir, true));
+                (scope, dir, alloc::string::String::from(name))
+            }
+            Operand::Probe(_) => return Ok(()),
+            Operand::Create(_) | Operand::Remove(_, _) => {
+                let (path, scope) = match operand {
+                    Operand::Create(path) => (*path, w::CREATE_ENTRY),
+                    Operand::Remove(o, nova_cli::command::Program::Rmdir) => {
+                        (o.files[0], w::REMOVE_EMPTY_DIR)
+                    }
+                    Operand::Remove(o, _) if o.has(b'R') || o.has(b'r') => {
+                        (o.files[0], w::REMOVE_TREE)
+                    }
+                    Operand::Remove(o, _) => (o.files[0], w::REMOVE_ENTRY),
+                    _ => unreachable!(),
+                };
+                mutable_leaf(path)?;
+                let path = super::paths::resolve(fs, path)?;
+                if matches!(operand, Operand::Remove(o, nova_cli::command::Program::Rm) if scope == w::REMOVE_ENTRY && o.has(b'i'))
+                {
+                    let stat = fs.at(w::LOOKUP_AT, 0, path.as_bytes(), 0)?;
+                    if stat[w::PAYLOAD + 24] == 2 {
+                        return Err(w::IS_DIR);
+                    }
+                }
+                let (parent, name) = match path.rsplit_once('/') {
+                    Some(("", name)) => ("/", name),
+                    Some(parts) => parts,
+                    None => (".", path.as_str()),
+                };
+                let needed = match scope {
+                    w::CREATE_ENTRY => w::ADD,
+                    w::REMOVE_TREE => w::REMOVE | w::ENUMERATE,
+                    _ => w::REMOVE,
+                };
+                let dir = fs.directory(0, parent.as_bytes(), w::TRAVERSE | needed)?;
+                self.handle = Some((dir, true));
+                (scope, dir, alloc::string::String::from(name))
+            }
+        };
+        #[cfg(feature = "novaauth-sessions-lab")]
+        if let Some(key)=key {
+            if scope!=w::GROUP{return Err(rt::DENIED);}
+            return fs.simple(0xe8,key).map(|_|());
+        }
         self.delegate(fs, scope, handle, leaf.as_bytes())
     }
     pub fn delegate(

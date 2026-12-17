@@ -26,6 +26,8 @@ pub enum Token<'a> {
     And,
     Or,
     Pipe,
+    #[cfg(feature = "novaauth-sessions-lab")]
+    Redirect(usize),
 }
 
 fn parameter(s: &str) -> rt::Result<Option<(&str, usize)>> {
@@ -63,7 +65,8 @@ fn scan(s: &str, mut literal: impl FnMut(&str, bool, bool) -> rt::Result<()>) ->
     let mut quote = None;
     while pos < s.len() {
         let c = s[pos..].chars().next().unwrap();
-        if quote.is_none() && matches!(c, ' ' | '\t' | '\n' | '\r' | ';' | '&' | '|') {
+        if quote.is_none() && (matches!(c, ' ' | '\t' | '\n' | '\r' | ';' | '&' | '|')
+            || cfg!(feature = "novaauth-sessions-lab") && matches!(c, '<' | '>')) {
             break;
         }
         if c == '\\' && quote != Some('\'') {
@@ -87,7 +90,7 @@ fn scan(s: &str, mut literal: impl FnMut(&str, bool, bool) -> rt::Result<()>) ->
             literal(name, quote.is_none(), true)?;
             pos += n + 1;
         } else {
-            if (quote.is_none() && matches!(c, '<' | '>' | '(' | ')'))
+            if (quote.is_none() && (matches!(c, '(' | ')') || !cfg!(feature = "novaauth-sessions-lab") && matches!(c, '<' | '>')))
                 || (quote != Some('\'') && c == '\u{60}')
             {
                 return Err(rt::BAD_ARGUMENT);
@@ -130,6 +133,17 @@ pub fn tokens(mut s: &str) -> rt::Result<Vec<Token<'_>>> {
             b'&' if s.starts_with("&&") => (Token::And, 2),
             b'|' if s.starts_with("||") => (Token::Or, 2),
             b'|' => (Token::Pipe, 1),
+            // Redirections du banc NovaAuth R2 : <, > et 2> seulement.
+            #[cfg(feature = "novaauth-sessions-lab")]
+            b'<' if !s.starts_with("<<") && !s.starts_with("<>") && !s.starts_with("<&") => (Token::Redirect(0), 1),
+            #[cfg(feature = "novaauth-sessions-lab")]
+            b'>' if !s.starts_with(">>") && !s.starts_with(">&") && !s.starts_with(">|") => (Token::Redirect(1), 1),
+            #[cfg(feature = "novaauth-sessions-lab")]
+            b'2' if s.starts_with("2>") && !s.starts_with("2>>") && !s.starts_with("2>&") && !s.starts_with("2>|") => (Token::Redirect(2), 2),
+            #[cfg(feature = "novaauth-sessions-lab")]
+            b'0'..=b'9' if s.trim_start_matches(|c: char| c.is_ascii_digit()).starts_with(['<', '>']) => return Err(rt::BAD_ARGUMENT),
+            #[cfg(feature = "novaauth-sessions-lab")]
+            b'<' | b'>' => return Err(rt::BAD_ARGUMENT),
             b'&' => return Err(rt::BAD_ARGUMENT),
             _ => {
                 let n = scan(s, |_, _, _| Ok(()))?;

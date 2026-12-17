@@ -1,12 +1,22 @@
 //! Inclus exclusivement dans le profil QEMU de lancement authentifié.
 use super::rt;
+#[path="exec_threads_lab.rs"]
+mod exec_threads;
+
+#[path = "bail_client_lab.rs"]
+mod bail;
 
 #[derive(Default)]
 pub(super) struct Login {
     tag: u64,
+    membership_keys:[u64;3],
     session: Option<[u8; 32]>,
     receipt: Option<[u8; 16]>,
-    identity: [u8; 32],
+    held: Option<bail::Held>,
+    lose_commit_reply: bool,
+    explicit_login_required: bool,
+    pub(super) identity: [u8; 32],
+    pub(super) french: bool,
 }
 
 #[path = "redirect_lab.rs"]
@@ -24,6 +34,10 @@ impl Login {
     ) -> rt::Result<u64> {
         use nova_cli::protocol as w;
         match argv {
+            ["attendre-bail", path] => self.await_expiry(fs, path)?,
+            ["course-fermeture"] => self.close_race()?,
+            ["anciens-droits"] => self.old_grants(fs)?,
+            ["perdre-accuse"] => self.lose_commit_reply = true,
             ["concurrence", path] => fs.probe_exclusive(path.as_bytes())?,
             ["retrait", src, out] => {
                 let read = fs.open_at(0, src.as_bytes(), 0x80 | w::READABLE)?;
@@ -116,6 +130,10 @@ impl Login {
         let r = rt::receive_for(rx, 5000).map_err(unconfirmed)?;
         if r.kind != 1 || r.tag != self.tag || r.len != 128 {
             return Err(unconfirmed(rt::REFUSED));
+        }
+        if op == b"NXPKEND1" && core::mem::take(&mut self.lose_commit_reply) {
+            // Accusé volontairement perdu à la frontière client, avant son interprétation.
+            return Err(nova_cli::protocol::UNCERTAIN);
         }
         let code = u64::from_le_bytes(r.payload[..8].try_into().unwrap());
         if code != rt::OK {
@@ -247,6 +265,7 @@ impl Login {
         begin[40] = name.len() as u8;
         begin[104..112].copy_from_slice(&control.to_le_bytes());
         begin[119] = role;
+        begin[112] = if self.french {2} else {0};
         begin[41..41 + name.len()].copy_from_slice(name.as_bytes());
         self.request(b"NSHEXBG1", &begin)?;
         for (i, part) in packed.chunks(79).enumerate() {
@@ -263,7 +282,11 @@ impl Login {
         let answer = self.request(b"NSHEXEND", &q)?;
         Ok(u64::from_le_bytes(answer[8..16].try_into().unwrap()))
     }
-    fn receipt(key: u64) -> rt::Result<(u64, u64)> {
+    fn probe(stage:u64, native:u64) {
+        let text=alloc::format!("R2PROBE s={} n={}",stage,native);
+        let _=rt::call(rt::DEBUG_WRITE,text.as_ptr() as u64,text.len() as u64,0);
+    }
+    pub(super) fn receipt(key: u64) -> rt::Result<(u64, u64)> {
         let mut q = rt::SendV1 {
             version: rt::VERSION,
             size: 160,
@@ -274,12 +297,14 @@ impl Login {
             payload: [0; 128],
         };
         q.payload[..8].copy_from_slice(b"NXQUERY1");
-        rt::value(rt::call(rt::IPC_SEND, key, (&raw const q) as u64, 160))?;
-        let a = rt::receive_for(key, 250)?;
+        rt::value(rt::call(rt::IPC_SEND, key, (&raw const q) as u64, 160)).map_err(|e|{Self::probe(11,e);e})?;
+        let a = rt::receive_for(key, 250).map_err(|e|{Self::probe(12,e);e})?;
         if a.tag != 1 || a.kind != 1 || a.len != 32 || &a.payload[..8] != b"NXREPLY1" {
+            Self::probe(13,rt::REFUSED);
             return Err(rt::REFUSED);
         }
         let code = u64::from_le_bytes(a.payload[8..16].try_into().unwrap());
+        if !matches!(code,rt::OK|rt::WOULD_BLOCK|rt::REVOKED) {Self::probe(14,code);}
         if code != 0 {
             return Err(code);
         }
@@ -288,6 +313,21 @@ impl Login {
             u64::from_le_bytes(a.payload[24..32].try_into().unwrap()),
         ))
     }
+    pub(super) fn consume_existing(&mut self,key:u64)->rt::Result<u64> {
+        let result=(||{
+            let spawned=rt::call(super::tty::SPAWN,super::tty::EXEC_TICKET,key,0);
+            if spawned.status!=rt::OK {return Err(spawned.status);}
+            let (pid,right)=Self::receipt(key)?;
+            let rendered=self.drain(&[pid],None);
+            let (fault,code)=nova_cli::process::wait(right)?;
+            rendered?;
+            if fault {return Err(rt::REFUSED);}
+            Ok(code)
+        })();
+        let _=rt::call(rt::IPC_CLOSE,key,0,0);
+        result
+    }
+
     pub(super) fn execute(&mut self, name: &str, argv: &[&str]) -> rt::Result<u64> {
         self.execute_io(name, argv, None)
     }
@@ -317,8 +357,23 @@ impl Login {
             rendered?;
             Ok(if fault { 128 } else { code })
         })();
-        let _ = rt::call(rt::IPC_CLOSE, key, 0, 0);
-        result
+        let closed = exec_threads::close_ticket(key);
+        let status = result.and_then(|value|closed.map(|_|value))?;
+        if let ("usermod", 0, ["--remove-group", "base", "bob", "--confirm", digest, "--request", operation]) = (name,status,argv) {
+            fn decode(text:&str, output:&mut [u8])->rt::Result<()> {
+                if !text.is_ascii() || text.len()!=2*output.len() {return Err(rt::BAD_ARGUMENT);}
+                for (i,byte) in output.iter_mut().enumerate() {
+                    *byte=u8::from_str_radix(&text[2*i..2*i+2],16).map_err(|_|rt::BAD_ARGUMENT)?;
+                }
+                Ok(())
+            }
+            let mut notice=[0u8;80];
+            notice[..32].copy_from_slice(&self.session.ok_or(rt::DENIED)?);
+            decode(operation,&mut notice[32..48])?;
+            decode(digest,&mut notice[48..])?;
+            self.request(b"NSHR2COL",&notice)?;
+        }
+        Ok(status)
     }
 
     pub(super) fn pipeline(
@@ -374,7 +429,7 @@ impl Login {
             if confirmed != result.value {
                 return Err(rt::REFUSED);
             }
-            rt::value(rt::call(rt::IPC_CLOSE, key, 0, 0))?;
+            exec_threads::close_ticket(key)?;
             ticket = None;
             let mut request = [0u8; 40];
             request[..32].copy_from_slice(&self.session.ok_or(rt::REVOKED)?);
@@ -394,14 +449,13 @@ impl Login {
             self.drain(&[producer, consumer], io)?;
             Ok((producer, consumer))
         })();
-        if let Some(key) = ticket {
-            let _ = rt::call(rt::IPC_CLOSE, key, 0, 0);
-        }
+        let settled = ticket.map(exec_threads::close_ticket).transpose();
         // La fermeture du contrôleur rend irrévocablement impossible une admission
         // en attente. Le retrait borné s'applique exclusivement à cette transaction.
         let closed = rt::value(rt::call(rt::IPC_CLOSE, control, 0, 0));
         let w = writer_wait.map(nova_cli::process::wait).transpose();
         let r = reader_wait.map(nova_cli::process::wait).transpose();
+        settled?;
         let (producer, consumer) = result?;
         closed?;
         let status = |(fault, code)| if fault { 128 } else { code };
@@ -418,6 +472,7 @@ impl Login {
         Ok(right)
     }
 
+    pub(super) fn drain_catalog(&mut self,pid:u64)->rt::Result<()>{self.drain(&[pid],None)}
     fn drain(&mut self, pids: &[u64], mut files: Option<&mut redirect::Files>) -> rt::Result<()> {
         use super::stream_display::{Decoder, Display};
         if pids.is_empty() || pids.len() > 2 {
@@ -450,7 +505,7 @@ impl Login {
         let mut text = alloc::string::String::with_capacity(1024);
         // Le témoin brut est activé exclusivement lors de la fabrication d'une ISO
         // de recette. Les ELF ne peuvent pas l'activer avec leurs arguments.
-        let trace = option_env!("NOVA_DISPLAY_TRACE") == Some("1");
+        let trace = option_env!("NOVA_DISPLAY_TRACE") == Some("1") && rt::config(2)!=24;
         let mut samples = [[0u8; 64]; 4];
         let mut lengths = [0usize; 4];
         while channels != [0; 4] {
@@ -514,7 +569,7 @@ impl Login {
                         channels[i] = 0;
                     }
                 }
-                if failure.is_none() && !text.is_empty() {
+                if failure.is_none() && !text.is_empty() && rt::config(2)!=24 {
                     let port = [super::tty::OUTPUT, super::tty::ERROR][i % 2];
                     if let Err(code) = super::console::write(port, &text) {
                         failure = Some(code);
@@ -550,7 +605,7 @@ impl Login {
         let [mode, name, rest @ ..] = args else {
             return Err(rt::BAD_ARGUMENT);
         };
-        let key = self.ticket(name, rest, 5000, 0, 0)?;
+        let key = self.ticket(name, rest, 5000, if matches!(*mode,"recu"|"concurrent") {1}else{0}, 0)?;
         let result = (|| {
             if *mode == "expire" {
                 // Attendre sur la voie de réponse privée inactive. Les délais IPC sont
@@ -581,10 +636,10 @@ impl Login {
                 super::console::write(super::tty::OUTPUT, "NXEXEC ticket revoque, aucun enfant\n")?;
                 return Ok(0);
             }
-            if *mode != "recu" {
+            if !matches!(*mode,"recu"|"concurrent") {
                 return Err(rt::BAD_ARGUMENT);
             }
-            let launch = rt::call(super::tty::SPAWN, super::tty::EXEC_TICKET, key, 0);
+            let launch = if *mode=="concurrent" {exec_threads::consume(key)?} else {rt::call(super::tty::SPAWN, super::tty::EXEC_TICKET, key, 0)};
             if launch.status != rt::OK {
                 return Err(launch.status);
             }
@@ -597,6 +652,7 @@ impl Login {
             {
                 return Err(rt::REFUSED);
             }
+            self.drain(&[pid],None)?;
             let (fault, code) = nova_cli::process::wait(right)?;
             if fault || Self::receipt(key)? != (pid, 0) || nova_cli::process::wait(right).is_ok() {
                 return Err(rt::REFUSED);
@@ -607,8 +663,8 @@ impl Login {
             )?;
             Ok(code)
         })();
-        let _ = rt::call(rt::IPC_CLOSE, key, 0, 0);
-        result
+        let closed = exec_threads::close_ticket(key);
+        result.and_then(|value|closed.map(|_|value))
     }
     pub(super) fn exercise_relay(&mut self, argv: &[&str]) -> rt::Result<u64> {
         if !argv.is_empty() {
@@ -677,7 +733,36 @@ impl Login {
         exercise.and_then(|value| closed.map(|_| value))
     }
 
+    pub(super) fn confirm_live(&mut self)->rt::Result<()>{
+        let owner=self.request(b"NSHLIVE1",&self.session.ok_or(rt::REVOKED)?)?;
+        if owner[8..24]==[0;16]{return Err(rt::DENIED);}
+        if option_env!("NOVA_DISPLAY_TRACE")==Some("1"){
+            super::console::write(super::tty::ERROR,&alloc::format!("NXVPIPE NovaAuth reponse tag={}\n",self.tag))?;
+        }
+        Ok(())
+    }
+    pub(super) fn reauthenticate(&mut self) -> rt::Result<()> {
+        let previous = self.session;
+        let route = self.identity;
+        self.explicit_login_required = true;
+        self.close()?;
+        self.establish()?;
+        if previous.is_some() && (previous == self.session || self.identity != route) {
+            self.close()?;
+            return Err(rt::DENIED);
+        }
+        self.explicit_login_required = false;
+        Ok(())
+    }
+
     pub(super) fn authenticate(&mut self) -> rt::Result<()> {
+        if self.explicit_login_required {
+            return Err(rt::DENIED);
+        }
+        self.establish()
+    }
+
+    fn establish(&mut self) -> rt::Result<()> {
         if self.session.is_none() {
             let request = u128::from(self.tag.checked_add(1).ok_or(rt::LIMIT)?).to_le_bytes();
             let reply = self.request(b"NSHOPEN1", &request)?;
@@ -696,8 +781,9 @@ impl Login {
     }
 
     pub(super) fn close(&mut self) -> rt::Result<()> {
-        if let Some(id) = self.session.take() {
+        if let Some(id) = self.session {
             self.request(b"NSHCLOS1", &id)?;
+            self.session = None;
         }
         Ok(())
     }
@@ -735,7 +821,7 @@ pub(super) fn installed_name<'a>(
     // Un chemin explicite continue de désigner l'exécutable installé et attesté.
     if !name.contains('/')
         && (nova_cli::documentation::lookup(name).is_some_and(|page| page.provider != "nova-cli")
-            || matches!(name, "install" | "ticket-test" | "redir-test" | "relay-test" | "source" | "."))
+            || matches!(name, "install" | "ticket-test" | "raccord-test" | "redir-test" | "relay-test" | "source" | "."))
     {
         return Ok(None);
     }
@@ -757,4 +843,43 @@ pub(super) fn installed_name<'a>(
             .bytes()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-' | b'.')))
     .then_some(leaf))
+}
+
+impl Login {
+ pub(super) fn membership_probe(&mut self,fs:&mut nova_cli::fileapi::Client,args:&[&str])->rt::Result<u64> {
+  let [phase,object,g,h]=args else{return Err(rt::BAD_ARGUMENT)};
+  if !matches!(*phase,"avant"|"apres"|"reprise"|"en-vol"|"apres-en-vol"|"annule"|"avant-annule"|"apres-annule"){return Err(rt::BAD_ARGUMENT);}
+  let object:u64=object.parse().map_err(|_|rt::BAD_ARGUMENT)?;
+  let hex=|s:&str|->rt::Result<[u8;16]>{if s.len()!=32{return Err(rt::BAD_ARGUMENT);}let mut a=[0;16];for i in 0..16{a[i]=u8::from_str_radix(&s[2*i..2*i+2],16).map_err(|_|rt::BAD_ARGUMENT)?;}Ok(a)};
+  let groups=[[0;16],hex(g)?,hex(h)?];
+  let before=matches!(*phase,"avant"|"en-vol"|"avant-annule");
+  let order=if *phase=="en-vol"{[0,2,1]}else{[0,1,2]};
+  for i in order {if *phase=="annule" && i!=1{continue;}let group=&groups[i];
+   let mut q=[0;128];q[..8].copy_from_slice(b"NXMGDAT1");q[8..40].copy_from_slice(&self.session.ok_or(rt::DENIED)?);q[40..48].copy_from_slice(&object.to_le_bytes());q[48..64].copy_from_slice(group);
+   q[64..72].copy_from_slice(&self.membership_keys[i].to_le_bytes());q[72]=if phase.starts_with("apres") && !(*phase=="apres-annule" && i==1){2}else{1};q[73]=if i==0{1}else{3};
+   let tag=fs.membership_begin(&q)?;
+   let mut decision=[0;88];decision[..80].copy_from_slice(&q[8..88]);decision[80..].copy_from_slice(&tag.to_le_bytes());
+   let held=*phase=="en-vol" && i==1;
+   let a=match self.request(if held{b"NSHMGVH1"}else{b"NSHMGVF1"},&decision) {
+    Ok(a)=>a,
+    Err(22) if held=>[0;128], // E/S réelle reçue ci-dessous, issue encore à drainer
+    Err(22)=>{super::console::write(super::tty::OUTPUT,"NARM Q2 UNCERTAIN consultation explicite\n")?;
+     self.request(b"NSHMGRC1",&self.session.ok_or(rt::DENIED)?)?},
+    Err(e)=>return Err(e),
+   };
+   let data=fs.membership_end(tag)?;let status=u64::from_le_bytes(data[8..16].try_into().unwrap());
+   let expected=if *phase=="annule" || (*phase=="avant-annule" && i==1){rt::CANCELLED}else if !before && i==1{rt::REVOKED}else{0};
+   if status!=expected || data[8..16]!=a[8..16]{return Err(rt::REFUSED);}
+   if status==0 {
+    let mut expected_bytes=*b"A\tB\tC\nD\tE\tF\n";
+    expected_bytes[0]=if i==0 {if before{b'A'}else{groups[if *phase=="apres-en-vol"{1}else{2}][0]^if *phase=="reprise"{0x80}else{0}}}else{group[0]^if phase.starts_with("apres"){0x80}else{0}};
+    if data[24..32]!=12u64.to_le_bytes() || data[32..44]!=expected_bytes || data[52..]!=[0;76]{return Err(rt::REFUSED);}
+    self.membership_keys[i]=u64::from_le_bytes(data[16..24].try_into().unwrap());
+   }else if data[16..]!=[0;112]{return Err(rt::REFUSED);}
+   let line=alloc::format!("NARM Q1 phase={} origine={} native={} octets={} revision={}\n",phase,["Direct","G","H"][i],status,if status==0{12}else{0},u64::from_le_bytes(data[44..52].try_into().unwrap()));
+   super::console::write(super::tty::OUTPUT,&line)?;
+  }
+  if *phase=="en-vol" {super::console::write(super::tty::OUTPUT,"NARM Q2 client E/S recue admission G non terminee\n")?;}
+  Ok(0)
+ }
 }

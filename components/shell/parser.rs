@@ -8,7 +8,14 @@ pub struct Term<'a> {
     pub negate: bool,
     pub command: Command<'a>,
 }
+#[cfg(feature = "novaauth-sessions-lab")]
+pub struct Stage<'a> {
+    pub words: Vec<&'a str>,
+    pub paths: [Option<&'a str>; 3],
+}
 pub enum Command<'a> {
+    #[cfg(feature = "novaauth-sessions-lab")]
+    Redirect(Stage<'a>, Option<Stage<'a>>),
     Simple(Vec<&'a str>),
     Pipe(Vec<&'a str>, Vec<&'a str>),
     If(Vec<(List<'a>, List<'a>)>, List<'a>),
@@ -120,6 +127,28 @@ impl<'a> Parser<'a> {
         }
         Ok(list)
     }
+    #[cfg(feature = "novaauth-sessions-lab")]
+    fn stage(&mut self) -> Result<Stage<'a>> {
+        let mut words = Vec::new();
+        let mut paths = [None; 3];
+        loop {
+            match self.peek() {
+                Some(Token::Name(s)) => {
+                    if words.len() == tty::ARG_COUNT + 1 { return Err(Error::Limit); }
+                    words.push(s);
+                }
+                Some(Token::Redirect(fd)) => {
+                    self.pos += 1;
+                    let Some(Token::Name(path)) = self.peek() else { return Err(Error::Invalid) };
+                    if paths[fd].replace(path).is_some() { return Err(Error::Invalid); }
+                }
+                _ => break,
+            }
+            self.pos += 1;
+        }
+        if words.is_empty() { return Err(self.need()); }
+        Ok(Stage { words, paths })
+    }
     fn command(&mut self, depth: usize) -> Result<Command<'a>> {
         if self.take(Token::Name("if")) {
             let mut arms = Vec::new();
@@ -186,10 +215,31 @@ impl<'a> Parser<'a> {
         ) {
             return Err(Error::Invalid);
         }
+        #[cfg(feature = "novaauth-sessions-lab")]
+        {
+            let left = self.stage()?;
+            if self.take(Token::Pipe) {
+                self.lines();
+                let right = self.stage()?;
+                if left.paths[1].is_some() || right.paths[0].is_some() { return Err(Error::Invalid); }
+                if left.paths != [None; 3] || right.paths != [None; 3] {
+                    return Ok(Command::Redirect(left, Some(right)));
+                }
+                if left.words[0] != "cat" && matches!(right.words[0], "wc" | "head") {
+                    return Err(Error::Invalid);
+                }
+                return Ok(Command::Pipe(left.words, right.words));
+            }
+            if left.paths != [None; 3] {return Ok(Command::Redirect(left, None));}
+            return Ok(Command::Simple(left.words));
+        }
+        #[cfg(not(feature = "novaauth-sessions-lab"))]
         let w = self.words(tty::ARG_COUNT + 1)?;
+        #[cfg(not(feature = "novaauth-sessions-lab"))]
         if w.is_empty() {
             return Err(self.need());
         }
+        #[cfg(not(feature = "novaauth-sessions-lab"))]
         if self.take(Token::Pipe) {
             self.lines();
             let reader = self.words(tty::ARG_COUNT + 1)?;
@@ -202,6 +252,7 @@ impl<'a> Parser<'a> {
             }
             return Ok(Command::Pipe(w, reader));
         }
+        #[cfg(not(feature = "novaauth-sessions-lab"))]
         Ok(Command::Simple(w))
     }
 }
