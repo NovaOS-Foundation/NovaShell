@@ -1,0 +1,64 @@
+{
+  "corrections_in_qualification": [
+    "Initial direct catalogue command lacked CARGO_PKG_VERSION. Controlled diagnostics supply the manifest version.",
+    "Replaced archive export after Git consulted an omitted object in the incomplete fixture. Rebuilt and compared with explicit retained IDs.",
+    "Two early fault harness expectations missed earlier Git hash refusals. Final checks require the observed rejection stage and no Make invocation.",
+    "Initial coverage expectation counted stream_display in the ordinary build. Actual dep-info excludes this helper along with the seven probes. No source was changed.",
+    "CoreUtils pins a subtree. Both the release root and components/coreutils were checked separately."
+  ],
+  "cut_object_available_outside_ordinary_profile": "d6f459e64b48bb3dfc6ef068b39308d23c481cfc",
+  "github": {
+    "NovaCoreUtils": {
+      "locked_tree": "5427ca116f245d4c471066a6dd0d82f3d82942f8",
+      "revision": "543aeb997dc2edca011e4ed5123c615a3c9eeb27",
+      "tree": "b34853650a7708484af38718376ba4cc92973dfc"
+    },
+    "NovaDrivers": {
+      "locked_tree": "ebb480e87735611de257ebf0da54a7d14d546c84",
+      "revision": "e362d17a641f6885f64853c5bf73e39f9bcebe25",
+      "tree": "ebb480e87735611de257ebf0da54a7d14d546c84"
+    },
+    "NovaFS": {
+      "locked_tree": "0abbc21df1c355a1b0fc1c17198bd59eab0a7587",
+      "revision": "f38b6404a2b0a7b14dabf732706744b76b408ebc",
+      "tree": "0abbc21df1c355a1b0fc1c17198bd59eab0a7587"
+    },
+    "NovaKernel": {
+      "locked_tree": "db26e1aa7e8ecabe41cf119a62c73ea2fc7b73da",
+      "revision": "f3efc891e01352b49225941d15b74cb28be73910",
+      "tree": "db26e1aa7e8ecabe41cf119a62c73ea2fc7b73da"
+    },
+    "NovaSDK": {
+      "locked_tree": "4c387c5f54ef47f8c1abaf9bffacda7998599914",
+      "revision": "df8e59aafca7ca75aa57413f09644721fd7a99ec",
+      "tree": "4c387c5f54ef47f8c1abaf9bffacda7998599914"
+    }
+  },
+  "retained_limitations": [
+    "No guest or device execution",
+    "Experimental profiles not enabled",
+    "Cross-path hashes can change",
+    "Two historical SDK 0.2.0 ELFs not reproduced",
+    "Apple Clang registry profile, historical Homebrew libc++ mismatch",
+    "Prior out-of-profile SIGTRAP remains unexplained",
+    "Historical rustfmt 5U failure unchanged",
+    "Historical documentation_catalogue E0061, tests not executed"
+  ],
+  "seconds": {
+    "abi-final": 1.099,
+    "abi-ref": 1.674,
+    "base-vi": 2.101,
+    "comparison": 3.559,
+    "faults3": 38.969,
+    "final-aarch64": 17.521,
+    "final-vi": 2.535,
+    "final-x86_64": 17.644,
+    "normal": 9.767,
+    "normal-check": 1.93,
+    "origin": 16.032,
+    "ref-aarch64": 16.216,
+    "ref-x86_64": 16.133,
+    "reference": 7.457
+  },
+  "utc": "2026-12-08T09:41:51.350162+00:00"
+}
