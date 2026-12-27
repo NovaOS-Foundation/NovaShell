@@ -23,7 +23,7 @@ pub fn execute(fs: &mut Client, p: Program, args: &[String], test: bool) -> rt::
     if p == Program::Vi
         && let Ok(nova_cli::command::Operand::Edit(name)) = operand(p, &strings)
     {
-        return super::vi::run(fs, name, args, test, super::vi::Trial::Normal);
+        return super::protection::with_consent(fs, p, &strings, |fs| super::vi::run(fs, name, args, test, super::vi::Trial::Normal));
     }
     if test
         && p == Program::Probe
@@ -195,15 +195,24 @@ pub fn pipeline(fs: &mut Client, args: &[String], consumer: PipeReader, test: bo
 
 fn launch(fs: &mut Client, p: Program, args: &[String], test: bool) -> rt::Result<u64> {
     let words: Vec<_> = args.iter().map(String::as_str).collect();
+    super::protection::with_consent(fs, p, &words, |fs| attempt(fs, p, args, &words, test))
+}
+
+fn attempt(fs: &mut Client, p: Program, args: &[String], words: &[&str], test: bool) -> rt::Result<u64> {
     let mut grant = Grant::new();
-    let selection = operand(p, &words).and_then(|op| grant.select(fs, &op));
+    let selection = operand(p, words).and_then(|op| grant.select(fs, &op));
+    if selection == Err(w::SEALED) {
+        // Rien n'est lancé : il faut d'abord l'accord du propriétaire.
+        grant.release(fs)?;
+        return Err(w::SEALED);
+    }
     let status = selection.err().unwrap_or(0);
     let channels = if status == 0 { grant.channels } else { (0, 0) };
     let result = (|| {
         let key = process::spawn(p, args, channels, status)?;
         if p == Program::Probe
             && matches!(
-                words.as_slice(),
+                words,
                 ["revocation" | "arbre-revoque" | "vide-revoque"]
             )
         {
@@ -211,7 +220,7 @@ fn launch(fs: &mut Client, p: Program, args: &[String], test: bool) -> rt::Resul
         }
         // La sonde négative s'exécute dans un enfant privé du droit d'observation.
         // Le parent garde sa référence même si l'enfant termine avant la mesure.
-        let sample_valid = if test && p == Program::Probe && words.as_slice() == ["droits"] {
+        let sample_valid = if test && p == Program::Probe && words == ["droits"] {
             let mut sample = [0u64; 3];
             let count = rt::value(rt::call(
                 tty::PROCESS_SAMPLE,

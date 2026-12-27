@@ -432,6 +432,7 @@ impl<'a> Engine<'a> {
             }
             _ if super::accounts::COMMANDS.contains(&name.as_str()) => super::accounts::command(&name, &argv)?,
             _ if super::rights::COMMANDS.contains(&name.as_str()) => super::rights::command(self.fs, &name, &argv)?,
+            _ if super::protection::COMMANDS.contains(&name.as_str()) => super::protection::command(self.fs, &name, &argv)?,
             "@services" if depth == 0 => {
                 super::services::run(&argv)?;
                 0

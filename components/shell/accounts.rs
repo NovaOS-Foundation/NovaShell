@@ -97,6 +97,42 @@ fn act(op: u8, fields: &[&str], done: &str) -> rt::Result<u64> {
     Ok(0)
 }
 
+/// Nouveau compte. Le premier est déjà connecté ; un autre choisira son mot de passe.
+fn add(user: &str, fields: &[&str], done: &str) -> rt::Result<u64> {
+    let status = act(w::ADD, fields, done)?;
+    if status == 0 && connected()?.as_deref() != Some(user) {
+        say(&format!("Son mot de passe est provisoire : {user} choisira le sien à sa première connexion.\n"))?;
+    }
+    Ok(status)
+}
+
+/// Durée des accords donnés aux programmes, en minutes.
+pub fn duration(minutes: Option<&str>) -> rt::Result<u64> {
+    let default = format!("{}", w::DURATION_DEFAULT);
+    let minutes = minutes.map(|m| if matches!(m, "defaut" | "défaut") { &default } else { m });
+    let reply = request(w::DURATION, minutes.as_slice())?;
+    match reply.state {
+        w::OK => {
+            let n = minutes.map_or(reply.number, |m| m.parse().unwrap_or(0));
+            say(&if n == 0 {
+                String::from("Un programme demande ton accord à chaque lancement.\n")
+            } else {
+                format!("« [2] » vaut accord pour {n} minute{}, à un programme et pour une donnée.\n", if n == 1 { "" } else { "s" })
+            })?;
+            Ok(0)
+        }
+        w::INVALID => fail("durée refusée : de 0 à 60 minutes, ou « defaut »"),
+        _ => fail(&explain(&reply)),
+    }
+}
+
+/// Accord pour la demande que le service de fichiers vient de poser. Rien, ou la
+/// raison d'un refus.
+pub fn authorize() -> rt::Result<Option<String>> {
+    let reply = request(w::AUTHORIZE, &[])?;
+    Ok((reply.state != w::OK).then(|| explain(&reply)))
+}
+
 /// Toutes les lignes, demandées par morceaux.
 fn lines(op: u8, mut show: impl FnMut(&[&str]) -> rt::Result<()>) -> rt::Result<u64> {
     let mut seen = 0;
@@ -158,6 +194,12 @@ fn action(number: &str) -> &'static str {
         "13" => "session verrouillée",
         "14" => "session déverrouillée",
         "15" => "déconnexion",
+        "16" => "coffre créé",
+        "17" => "coffre rouvert",
+        "18" => "code de secours utilisé",
+        "19" => "donnée surprotégée ouverte",
+        "20" => "durée des accords changée",
+        "21" => "code de secours remplacé",
         _ => "évènement inconnu",
     }
 }
@@ -172,14 +214,19 @@ pub fn command(name: &str, args: &[&str]) -> rt::Result<u64> {
         ("logout", _) => usage("logout"),
         ("lock", []) => act(w::LOCK, &[], ""),
         ("lock", _) => usage("lock"),
-        ("useradd", [user]) if !user.starts_with('-') => act(w::ADD, &[user], &format!("Compte {user} créé.")),
-        ("useradd", ["-a", user]) => act(w::ADD, &[user, "1"], &format!("Compte administrateur {user} créé.")),
+        ("useradd", [user]) if !user.starts_with('-') => add(user, &[user], &format!("Compte {user} créé.")),
+        ("useradd", ["-a", user]) => add(user, &[user, "1"], &format!("Compte administrateur {user} créé.")),
         ("useradd", _) => usage("useradd [-a] nom    (-a : administrateur)"),
         ("userdel", [user]) => act(w::DELETE, &[user], &format!("Compte {user} supprimé.")),
         ("userdel", _) => usage("userdel nom"),
         ("passwd", []) => act(w::PASSWORD, &[], "Mot de passe changé."),
-        ("passwd", [user]) => act(w::PASSWORD, &[user], "Mot de passe changé."),
-        ("passwd", _) => usage("passwd [nom]"),
+        ("passwd", ["--secours"]) => act(w::RECOVERY, &[], "Code de secours remplacé. L'ancien ne marche plus : jette ton ancien papier."),
+        ("passwd", [user]) if connected()?.as_deref() == Some(*user) => act(w::PASSWORD, &[user], "Mot de passe changé."),
+        ("passwd", [user]) => act(w::PASSWORD, &[user], &format!(
+            "Mot de passe provisoire donné à {user}, à changer dès la connexion.\n\
+             Ses fichiers chiffrés ne se rouvrent qu'avec son ancien mot de passe ou son code de secours."
+        )),
+        ("passwd", _) => usage("passwd [nom], ou passwd --secours pour un nouveau code de secours"),
         ("usermod", ["-aG", group, user]) => act(w::JOIN, &[user, group], &format!("{user} est dans le groupe {group}.")),
         ("usermod", ["-rG", group, user]) => act(w::LEAVE, &[user, group], &format!("{user} n'est plus dans le groupe {group}.")),
         ("usermod", ["-L", user]) => act(w::SUSPEND, &[user], &format!("Compte {user} suspendu.")),

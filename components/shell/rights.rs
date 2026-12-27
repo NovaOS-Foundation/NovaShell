@@ -54,6 +54,7 @@ fn mode(text: &str, now: u16) -> Option<u16> {
 
 fn change(fs: &mut Client, name: &str, wanted: &str, owner: &[u8], path: &str) -> rt::Result<u64> {
     let path = paths::resolve(fs, path)?;
+    let mut shared = false;
     let done = match name {
         "chmod" => {
             let directory = fs.at(w::LOOKUP_AT, 0, path.as_bytes(), 0)?[w::PAYLOAD + 24] == 2;
@@ -63,6 +64,7 @@ fn change(fs: &mut Client, name: &str, wanted: &str, owner: &[u8], path: &str) -
             if !directory && mode & !0o666 != 0 {
                 return fail("un fichier n'a pas de droit x : seuls les dossiers en ont besoin");
             }
+            shared = mode & 0o077 != 0;
             fs.set_access(path.as_bytes(), w::SET_MODE, mode.into(), &[])
         }
         "chgrp" => fs.set_access(path.as_bytes(), w::SET_GROUP, 0, wanted.as_bytes()),
@@ -72,7 +74,14 @@ fn change(fs: &mut Client, name: &str, wanted: &str, owner: &[u8], path: &str) -
         Err(rt::DENIED) if name == "chgrp" => fail("refusé : il faut être le propriétaire et faire partie du groupe"),
         Err(rt::DENIED) if name == "chown" => fail("refusé : réservé à un administrateur"),
         Err(rt::DENIED) => fail("refusé : seul le propriétaire peut le faire"),
-        r => r.map(|_| 0),
+        Err(e) => Err(e),
+        Ok(()) => {
+            // Un droit de plus ne donne pas la clé : le dire, plutôt que laisser croire.
+            if (shared || name == "chgrp") && fs.at(w::ACCESS, 0, path.as_bytes(), 0)?[w::PAYLOAD + 67] != w::PLAIN {
+                console::write(tty::OUTPUT, "Chiffré : reste privé, lisible par toi seul. Pour partager, copie-le dans /commun avec cp.\n")?;
+            }
+            Ok(0)
+        }
     }
 }
 

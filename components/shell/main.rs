@@ -25,6 +25,7 @@ mod line_editor;
 mod parser;
 mod paths;
 mod prompt;
+mod protection;
 mod rights;
 mod script;
 mod journal;
