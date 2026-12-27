@@ -76,7 +76,7 @@ pub fn answer(name: &str, args: &[&str], lang: documentation::Language, focused:
                     (name, arg),
                     ("protect", "--duree")
                         | ("passwd", "--secours")
-                        | ("fido" | "totp", "--ajouter" | "--retirer" | "--liberer" | "-a" | "-d" | "-L")
+                        | ("fido" | "totp" | "piv", "--ajouter" | "--retirer" | "--liberer" | "-a" | "-d" | "-L")
                 )
             {
                 return invalid(arg, error_language, focused);

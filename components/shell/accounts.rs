@@ -4,8 +4,8 @@ use alloc::{format, string::String, vec::Vec};
 use nova_cli::{console, runtime as rt, tty};
 use tty::accounts as w;
 
-pub const COMMANDS: [&str; 15] = [
-    "whoami", "id", "groups", "users", "useradd", "userdel", "usermod", "passwd", "groupadd", "groupdel", "login", "lock", "audit", "fido", "totp",
+pub const COMMANDS: [&str; 16] = [
+    "whoami", "id", "groups", "users", "useradd", "userdel", "usermod", "passwd", "groupadd", "groupdel", "login", "lock", "audit", "fido", "totp", "piv",
 ];
 
 /// Réponse du service : état, nombre joint et texte.
@@ -168,6 +168,10 @@ fn refusal(state: u8, number: u32) -> String {
         w::REQUIRED => "un administrateur exige cette méthode : elle ne peut pas être retirée",
         w::NO_TOTP => "ce compte n'utilise pas de codes à 6 chiffres",
         w::NO_CLOCK => "l'heure du PC est inconnue : règle-la avant d'utiliser des codes à 6 chiffres",
+        w::PIN_FALSE => "code PIN faux",
+        w::PIN_BLOCKED => "code PIN bloqué : débloque la clé avec son code PUK, sur un autre ordinateur",
+        w::CARD_MANAGED => "la carte à puce de cette clé est déjà gérée ailleurs : NovaOS n'y crée pas de clé",
+        w::CARD_UNSUITABLE => "cette clé ne convient pas : il lui faut une carte à puce PIV, sa clé P-256 en 9D et un code PIN",
         w::KEY_FALSE => "réponse de la clé refusée : elle ne prouve rien",
         _ => "réponse inconnue du service des comptes",
     })
@@ -202,7 +206,7 @@ fn free(user: &str) -> rt::Result<u64> {
 }
 
 /// Méthodes de connexion qu'un administrateur peut exiger.
-const METHODS: [&str; 2] = ["yubikey", "totp"];
+const METHODS: [&str; 3] = ["yubikey", "totp", "piv"];
 
 /// Nom, « 1 » pour un administrateur, et méthode exigée, dans n'importe quel ordre.
 fn new_account<'a>(args: &[&'a str]) -> Option<(&'a str, &'static str, &'a str)> {
@@ -255,19 +259,27 @@ pub fn authorize() -> rt::Result<Option<String>> {
     Ok((reply.state != w::OK).then(|| explain(&reply)))
 }
 
-/// Clés de sécurité du compte connecté.
-fn keys() -> rt::Result<u64> {
-    let reply = request(w::KEYS, &[])?;
+/// Clés de sécurité ou cartes PIV du compte connecté.
+fn keys(op: u8) -> rt::Result<u64> {
+    let reply = request(op, &[])?;
     if reply.state != w::OK {
         return fail(&explain(&reply));
     }
     if reply.number == 0 {
-        say("Aucune clé de sécurité. « fido --ajouter nom » en inscrit une.\n")?;
+        say(if op == w::CARDS {
+            "Aucune carte PIV. « piv --ajouter nom » en inscrit une.\n"
+        } else {
+            "Aucune clé de sécurité. « fido --ajouter nom » en inscrit une.\n"
+        })?;
         return Ok(0);
     }
     say(&reply.text)?;
     if reply.number == 1 {
-        say("Une seule clé : inscris-en une seconde, et garde-la ailleurs.\n")?;
+        say(if op == w::CARDS {
+            "Une seule carte : inscris-en une seconde, et garde-la ailleurs.\n"
+        } else {
+            "Une seule clé : inscris-en une seconde, et garde-la ailleurs.\n"
+        })?;
     }
     Ok(0)
 }
@@ -351,6 +363,8 @@ fn action(number: &str) -> &'static str {
         "31" => "méthode de connexion plus exigée",
         "32" => "codes à 6 chiffres ajoutés",
         "33" => "codes à 6 chiffres retirés",
+        "34" => "carte PIV ajoutée",
+        "35" => "carte PIV retirée",
         _ => "évènement inconnu",
     }
 }
@@ -369,7 +383,7 @@ pub fn command(name: &str, args: &[&str]) -> rt::Result<u64> {
             Some((user, admin, method)) => add(user, &[user, admin, method], &format!(
                 "Compte {}{user} créé.", if admin.is_empty() { "" } else { "administrateur " },
             )),
-            None => usage("useradd [-a] [--force yubikey|totp] nom    (-a : administrateur)"),
+            None => usage("useradd [-a] [--force yubikey|totp|piv] nom    (-a : administrateur)"),
         },
         ("userdel", [user]) => act(w::DELETE, &[user], &format!("Compte {user} supprimé.")),
         ("userdel", _) => usage("userdel nom"),
@@ -391,7 +405,7 @@ pub fn command(name: &str, args: &[&str]) -> rt::Result<u64> {
         ("usermod", ["--force", method, user] | [user, "--force", method]) if METHODS.contains(method) => act(w::REQUIRE, &[user, method], &format!(
             "{user} devra utiliser la méthode {method}, à inscrire à sa prochaine connexion s'il ne l'a pas encore."
         )),
-        ("usermod", _) => usage("usermod -aG|-rG groupe nom, usermod -L|-U nom, ou usermod --force yubikey|totp|aucune nom"),
+        ("usermod", _) => usage("usermod -aG|-rG groupe nom, usermod -L|-U nom, ou usermod --force yubikey|totp|piv|aucune nom"),
         ("groupadd", [group]) => act(w::GROUP_ADD, &[group], &format!("Groupe {group} créé.")),
         ("groupadd", _) => usage("groupadd groupe"),
         ("groupdel", [group]) => act(w::GROUP_DELETE, &[group], &format!("Groupe {group} supprimé.")),
@@ -419,7 +433,7 @@ pub fn command(name: &str, args: &[&str]) -> rt::Result<u64> {
             say(&line)
         }),
         ("audit", _) => usage("audit"),
-        ("fido", []) => keys(),
+        ("fido", []) => keys(w::KEYS),
         ("fido", ["-a" | "--ajouter", key]) => act(w::KEY_ADD, &[key], &format!(
             "Clé {key} inscrite. La retirer du PC verrouille l'écran."
         )),
@@ -438,6 +452,13 @@ pub fn command(name: &str, args: &[&str]) -> rt::Result<u64> {
         ("totp", ["-d" | "--retirer"]) => act(w::TOTP_REMOVE, &[], "Plus aucun code à 6 chiffres n'est demandé."),
         ("totp", ["-L" | "--liberer", user]) => free(user),
         ("totp", _) => usage("totp, totp --ajouter|--retirer, ou totp --liberer nom"),
+        ("piv", []) => keys(w::CARDS),
+        ("piv", ["-a" | "--ajouter", key]) => act(w::CARD_ADD, &[key], &format!(
+            "Carte {key} inscrite. La retirer du PC verrouille l'écran."
+        )),
+        ("piv", ["-d" | "--retirer", key]) => act(w::CARD_REMOVE, &[key], &format!("Carte {key} retirée du compte.")),
+        ("piv", ["-L" | "--liberer", user]) => free(user),
+        ("piv", _) => usage("piv, piv --ajouter|--retirer carte, ou piv --liberer nom"),
         ("fido", _) => usage("fido, fido --ajouter|--retirer clé, ou fido --liberer nom"),
         _ => Err(rt::BAD_ARGUMENT),
     }
