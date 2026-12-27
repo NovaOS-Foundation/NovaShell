@@ -340,9 +340,12 @@ impl<'a> Engine<'a> {
                 let args = literal.strip_prefix(&["--"]).unwrap_or(&literal);
                 if focused {
                     let Some((name, topic)) = args.split_first() else { return Err(rt::BAD_ARGUMENT); };
+                    // Cette session n'a pas l'écran : la page défile, sans mise en forme.
                     let page = nova_cli::documentation::lookup(name)
-                        .and_then(|page| page.render(topic, true, language)).ok_or(w::NOT_FOUND)?;
-                    console::write(tty::OUTPUT, &page)?;
+                        .and_then(|page| page.manual(topic, language, 79)).ok_or(w::NOT_FOUND)?;
+                    for line in page {
+                        console::write(tty::OUTPUT, &alloc::format!("{}\n", line.text))?;
+                    }
                     if *name == "nsh" && !self.fs.has_ports() { builtins::focused_help(language)?; }
                     return Ok(Flow::Status(0));
                 }

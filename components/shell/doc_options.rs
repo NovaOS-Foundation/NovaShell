@@ -93,7 +93,7 @@ pub fn answer(name: &str, args: &[&str], lang: documentation::Language, focused:
         )
     };
     let text = if help {
-        let Some(text) = page.render(topic, false, lang) else {
+        let Some(text) = page.help(topic, lang) else {
             return invalid(error_language.select("unknown subcommand", "sous-commande inconnue"), error_language, focused);
         };
         text
