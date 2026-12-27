@@ -15,7 +15,7 @@ use nova_cli::{
 };
 
 impl editor::Storage for wire::Link {
-    fn publish(&mut self, name: &str, text: &[u8]) -> rt::Result<()> {
+    fn publish(&mut self, name: &str, text: &[u8], force: bool) -> rt::Result<()> {
         let mut sizes = [0; 18];
         sizes[..2].copy_from_slice(
             &u16::try_from(name.len())
@@ -50,7 +50,10 @@ impl editor::Storage for wire::Link {
                 self.ask(wire::TEXT, part)?;
             }
         }
-        self.ask(wire::SAVE, &[])?;
+        let saved = self.ask(wire::SAVE, if force { &[1] } else { &[] })?;
+        if saved.len == 2 && saved.payload[1] == 1 {
+            self.original.clear();
+        }
         Ok(())
     }
 }

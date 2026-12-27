@@ -2,6 +2,23 @@
 use alloc::{string::String, vec::Vec};
 use nova_cli::{fileapi::Client, protocol as w, runtime as rt, vi_wire as wire};
 
+/// Objet, révision et taille d'un fichier au dernier passage de l'éditeur.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Seen {
+    pub id: u64,
+    pub rev: u64,
+    pub len: u64,
+}
+impl Seen {
+    pub fn from(stat: &w::Frame) -> Self {
+        Self {
+            id: w::word(stat, w::PAYLOAD),
+            rev: w::word(stat, w::PAYLOAD + 8),
+            len: w::word(stat, w::PAYLOAD + 16),
+        }
+    }
+}
+
 pub enum Source {
     Snapshot(String),
     Pages(Pages),
@@ -11,16 +28,20 @@ pub struct Pages {
     id: u64,
     rev: u64,
     len: usize,
+    /// Écart entre les offsets de l'éditeur, fixés à l'ouverture, et ceux du
+    /// fichier depuis qu'il a été remplacé. Rien n'est relisible avant `floor`.
+    shift: isize,
+    floor: usize,
     start: Option<usize>,
     bytes: Vec<u8>,
     conflict: bool,
 }
 impl Source {
-    pub fn open(fs: &mut Client, path: &str) -> rt::Result<Self> {
+    pub fn open(fs: &mut Client, path: &str) -> rt::Result<(Self, Seen)> {
         let stat = fs.at(w::LOOKUP_AT, 0, path.as_bytes(), 0)?;
         let len = usize::try_from(w::word(&stat, w::PAYLOAD + 16)).map_err(|_| rt::LIMIT)?;
-        if len <= wire::EAGER || stat[w::PAYLOAD + 24] != 1 {
-            return super::paths::read_editor_text(fs, path).map(Self::Snapshot);
+        if stat[w::PAYLOAD + 24] != 1 {
+            return Err(w::IS_DIR);
         }
         let mut bytes = Vec::new();
         bytes
@@ -32,26 +53,34 @@ impl Source {
             id: w::word(&stat, w::PAYLOAD),
             rev: w::word(&stat, w::PAYLOAD + 8),
             len,
+            shift: 0,
+            floor: 0,
             start: None,
             bytes,
             conflict: false,
         };
-        if let Err(e) = p.check(fs, path) {
-            fs.close(h)?;
-            return Err(e);
+        // Chaque fenêtre est liée à la révision précédente : le texte complet
+        // d'un petit fichier est exactement celui de la révision retenue.
+        let text = p.check(fs, path).and_then(|()| p.eager(fs));
+        let seen = p.seen();
+        match text {
+            Ok(None) => Ok((Self::Pages(p), seen)),
+            text => {
+                fs.close(h)?;
+                Ok((Self::Snapshot(text?.unwrap_or_default()), seen))
+            }
         }
-        Ok(Self::Pages(p))
     }
     pub fn len(&self) -> usize {
         match self {
             Self::Snapshot(s) => s.len(),
-            Self::Pages(p) => p.len,
+            Self::Pages(p) => p.len.saturating_add_signed(-p.shift),
         }
     }
     pub fn read(&mut self, fs: &mut Client, at: usize, out: &mut [u8]) -> rt::Result<usize> {
         let tail = match self {
             Self::Snapshot(s) => s.as_bytes().get(at..).ok_or(rt::BAD_ARGUMENT)?,
-            Self::Pages(p) => p.slice(fs, at)?,
+            Self::Pages(p) => p.slice(fs, p.offset(at)?)?,
         };
         let n = tail.len().min(out.len());
         out[..n].copy_from_slice(&tail[..n]);
@@ -59,6 +88,58 @@ impl Source {
     }
 }
 impl Pages {
+    pub fn seen(&self) -> Seen {
+        Seen {
+            id: self.id,
+            rev: self.rev,
+            len: self.len as u64,
+        }
+    }
+    fn eager(&mut self, fs: &mut Client) -> rt::Result<Option<String>> {
+        if self.len > wire::EAGER {
+            return Ok(None);
+        }
+        let mut text = Vec::new();
+        text.try_reserve_exact(self.len)
+            .map_err(|_| rt::NO_MEMORY)?;
+        while text.len() < self.len {
+            text.extend_from_slice(self.slice(fs, text.len())?);
+        }
+        String::from_utf8(text)
+            .map(Some)
+            .map_err(|_| rt::BAD_ARGUMENT)
+    }
+    /// Offset de l'éditeur vers offset du fichier actuel.
+    pub fn offset(&self, at: usize) -> rt::Result<usize> {
+        if at < self.floor {
+            return Err(rt::BAD_ARGUMENT);
+        }
+        at.checked_add_signed(self.shift).ok_or(rt::BAD_ARGUMENT)
+    }
+    /// Suivre le fichier qui vient de remplacer cette source. La suite non lue
+    /// commençait à `off` dans l'éditeur et à `head` dans le nouveau fichier.
+    /// L'enregistrement a réussi : un échec ici ne ferme que la suite.
+    pub fn follow(
+        &mut self,
+        fs: &mut Client,
+        path: &str,
+        new: Option<Seen>,
+        off: usize,
+        head: usize,
+    ) {
+        self.start = None;
+        self.conflict = true;
+        let Some(new) = new else { return };
+        let Ok(h) = fs.open_at(0, path.as_bytes(), w::READABLE) else {
+            return;
+        };
+        let old = core::mem::replace(&mut self.h, h);
+        let _ = fs.close(old);
+        (self.id, self.rev, self.len) = (new.id, new.rev, new.len as usize);
+        (self.shift, self.floor) = (head as isize - off as isize, off);
+        self.conflict = false;
+        let _ = self.check(fs, path);
+    }
     pub fn can_compose(&self, original: usize, replacement: usize, credit: usize) -> bool {
         self.len <= credit
             && self
@@ -106,15 +187,8 @@ impl Pages {
         if self.conflict {
             return Err(wire::CONFLICT);
         }
-        let stat = fs.at(w::LOOKUP_AT, 0, path.as_bytes(), 0);
-        match stat {
-            Ok(s)
-                if w::word(&s, w::PAYLOAD) == self.id
-                    && w::word(&s, w::PAYLOAD + 8) == self.rev
-                    && w::word(&s, w::PAYLOAD + 16) == self.len as u64 =>
-            {
-                Ok(())
-            }
+        match fs.at(w::LOOKUP_AT, 0, path.as_bytes(), 0) {
+            Ok(s) if Seen::from(&s) == self.seen() => Ok(()),
             Ok(_) | Err(w::NOT_FOUND | rt::REVOKED) => {
                 self.conflict = true;
                 Err(wire::CONFLICT)
@@ -161,10 +235,7 @@ impl Pages {
         mut dst: u64,
     ) -> rt::Result<()> {
         let stat = view.simple(w::STAT, 2)?;
-        if w::word(&stat, w::PAYLOAD) != self.id
-            || w::word(&stat, w::PAYLOAD + 8) != self.rev
-            || w::word(&stat, w::PAYLOAD + 16) != self.len as u64
-        {
+        if Seen::from(&stat) != self.seen() {
             self.conflict = true;
             return Err(wire::CONFLICT);
         }

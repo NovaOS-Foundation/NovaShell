@@ -3,7 +3,7 @@
 mod backing;
 use super::{capabilities::Grant, paths};
 use alloc::{string::String, vec::Vec};
-use backing::Source;
+use backing::{Seen, Source};
 use super::screen_input::{Input, screen};
 use nova_cli::{
     command::Program, console, fileapi::Client, process, protocol as w, runtime as rt, tty,
@@ -24,8 +24,10 @@ fn publish(
     confirm: Option<&mut Input>,
     revoke: bool,
     mut source: Option<(&str, &mut backing::Pages, usize)>,
-) -> rt::Result<()> {
-    let edit = if fs.compose_limit > 0
+    replaced: Option<Seen>,
+) -> rt::Result<Option<Seen>> {
+    let edit = if replaced.is_none()
+        && fs.compose_limit > 0
         && !revoke
         && let Some((_, pages, off)) = source.as_mut()
         && pages.can_compose(*off, data.len(), fs.compose_limit)
@@ -36,7 +38,12 @@ fn publish(
     };
     fs.simple(w::STAGE, 0)?;
     // La destination est sélectionnée en premier : un répertoire ne peut pas devenir une destination implicite de cp.
-    fs.at(w::STAGE, 0, path.as_bytes(), w::SELECT_NEW)?;
+    let scope = if replaced.is_some() {
+        w::SELECT_REPLACE
+    } else {
+        w::SELECT_NEW
+    };
+    fs.at(w::STAGE, 0, path.as_bytes(), scope)?;
     if let Some((path, _, _)) = &source {
         fs.at(w::STAGE, 0, path.as_bytes(), w::SELECT_FILE)?;
     }
@@ -52,15 +59,14 @@ fn publish(
         }
         let mut view = Client::scoped_ports(ports);
         if let Some(input) = confirm {
-            if !input.consent(path)? {
+            if !input.consent(path, replaced.is_some())? {
                 return Err(rt::DENIED);
             }
         }
         if let Some(q) = edit {
-            return view
-                .request(q)
-                .map(|_| ())
-                .map_err(|e| if e == rt::REVOKED { wire::CONFLICT } else { e });
+            view.request(q)
+                .map_err(|e| if e == rt::REVOKED { wire::CONFLICT } else { e })?;
+            return Ok(seen(&mut view));
         }
         let opened = view.simple(w::CREATE_NEW, 1);
         if revoke {
@@ -70,7 +76,14 @@ fn publish(
                 _ => Err(rt::REFUSED),
             };
         }
-        let h = w::word(&opened?, 16);
+        let conflict = |e| {
+            if replaced.is_some() && matches!(e, rt::REVOKED | w::NOT_FOUND) {
+                wire::CONFLICT
+            } else {
+                e
+            }
+        };
+        let h = w::word(&opened.map_err(conflict)?, 16);
         if data.is_empty() {
             view.sync(h)?;
         }
@@ -78,22 +91,45 @@ fn publish(
             view.write(h, (index * w::MAX_WRITE) as u64, chunk)?;
             view.sync(h)?;
         }
+        let mut old = replaced;
         if let Some((_, pages, off)) = source {
             pages.copy_tail(&mut view, h, off, data.len() as u64)?;
+            // La copie peut dater la lecture de l'ancien fichier, donc sa révision.
+            if old.is_some_and(|o| o.id == pages.seen().id) {
+                old = Some(pages.seen());
+            }
         }
         view.close(h)?;
-        view.simple(w::PUBLISH_COPY, 1)?;
-        Ok(())
+        let mut q = w::frame(w::PUBLISH_COPY, view.session, 1);
+        if let Some(old) = old {
+            w::set(&mut q, 24, old.id);
+            w::set(&mut q, 32, old.rev);
+        }
+        view.request(q).map_err(conflict)?;
+        Ok(seen(&mut view))
     })();
     let closed = grant.release(fs);
-    result.and(closed)
+    result.and_then(|seen| closed.map(|()| seen))
+}
+
+/// Identité du fichier publié, avant de rendre la main aux autres clients. Sans
+/// réponse, le fichier est enregistré mais l'éditeur ne le connaît plus.
+fn seen(view: &mut Client) -> Option<Seen> {
+    view.simple(w::STAT, 1).ok().map(|s| Seen::from(&s))
 }
 
 impl Input {
     // Le shell est le seul lecteur de l'UART et ne reçoit jamais la réponse par IPC.
-    fn consent(&mut self, path: &str) -> rt::Result<bool> {
+    fn consent(&mut self, path: &str, replace: bool) -> rt::Result<bool> {
         self.leave()?;
-        console::write(tty::OUTPUT, "\nnsh : créer « ")?;
+        console::write(
+            tty::OUTPUT,
+            if replace {
+                "\nnsh : remplacer le fichier existant « "
+            } else {
+                "\nnsh : créer « "
+            },
+        )?;
         console::printable(tty::OUTPUT, path)?;
         console::write(tty::OUTPUT, " » ? Saisir OUI puis Entrée : ")?;
         let mut n = 0usize;
@@ -142,12 +178,15 @@ struct Session<'a> {
     measure: bool,
     first_key: bool,
     source: Option<Source>,
+    /// Fichier ouvert ou enregistré par cette session, seul remplaçable sans demande.
+    known: Option<(String, Seen)>,
     path: &'a str,
     upload: Option<Upload>,
     trial: Trial,
 }
 impl Session<'_> {
-    fn save(&mut self) -> rt::Result<()> {
+    /// Rend vrai si la suite non lue de l'éditeur vient maintenant du nouveau fichier.
+    fn save(&mut self, force: bool) -> rt::Result<bool> {
         let upload = self.upload.take().ok_or(rt::BAD_ARGUMENT)?;
         if upload.name.len() != upload.name_len || upload.text.len() != upload.text_len {
             return Err(rt::BAD_ARGUMENT);
@@ -162,37 +201,76 @@ impl Session<'_> {
         core::str::from_utf8(&upload.text).map_err(|_| rt::BAD_ARGUMENT)?;
         if let Some(Source::Pages(ref mut p)) = self.source {
             p.check(self.fs, self.path)?;
+            // Lire une page peut dater l'accès, donc changer la révision.
+            if let Some((_, k)) = &mut self.known
+                && k.id == p.seen().id
+            {
+                *k = p.seen();
+            }
         }
         let path = paths::resolve(self.fs, name)?;
-        // L'ancien fichier reste protégé même si un autre acteur retire son nom.
-        if name == self.original && self.source.is_some() {
+        let found = match self.fs.at(w::LOOKUP_AT, 0, path.as_bytes(), 0) {
+            Ok(s) if s[w::PAYLOAD + 24] != 1 => return Err(w::IS_DIR),
+            Ok(s) => Some(Seen::from(&s)),
+            Err(w::NOT_FOUND) => None,
+            Err(e) => return Err(e),
+        };
+        let own = self
+            .known
+            .as_ref()
+            .filter(|(p, k)| *p == path || found.is_some_and(|f| f.id == k.id))
+            .map(|(_, k)| *k);
+        // Un fichier de la session changé ou retiré par un autre acteur n'est
+        // jamais écrasé, même avec `!`.
+        if own.is_some() && own != found {
+            return Err(wire::CONFLICT);
+        }
+        if own.is_none() && found.is_some() && !force {
             return Err(w::EXISTS);
         }
-        match self.fs.at(w::LOOKUP_AT, 0, path.as_bytes(), 0) {
-            Ok(_) => return Err(w::EXISTS),
-            Err(w::NOT_FOUND) => (),
-            Err(e) => return Err(e),
-        }
+        let ask = own.is_none() && (found.is_some() || name != self.original);
 
         // Injection d'un autre acquittement entre le dernier contrôle et CREATE_NEW.
         if self.trial == Trial::Concurrent {
             self.trial = Trial::Normal;
-            publish(self.fs, &path, b"tiers\n", None, false, None)?;
+            publish(self.fs, &path, b"tiers\n", None, false, None, found)?;
         }
         let revoke = self.trial == Trial::Revoke;
         self.trial = Trial::Normal;
-        publish(
+        let new = publish(
             self.fs,
             &path,
             &upload.text,
-            (name != self.original).then_some(&mut self.input),
+            ask.then_some(&mut self.input),
             revoke,
             match (&mut self.source, upload.suffix) {
-                (Some(Source::Pages(p)), Some(off)) => Some((self.path, p, off)),
+                (Some(Source::Pages(p)), Some(off)) => {
+                    let off = p.offset(off)?;
+                    Some((self.path, p, off))
+                }
                 (_, None) => None,
                 _ => return Err(rt::BAD_ARGUMENT),
             },
-        )
+            found,
+        )?;
+        let mut followed = false;
+        if let Some(Source::Pages(p)) = &mut self.source
+            && found.is_some_and(|f| f.id == p.seen().id)
+        {
+            match upload.suffix {
+                Some(off) => {
+                    p.follow(self.fs, self.path, new, off, upload.text.len());
+                    followed = true;
+                }
+                // Tout le texte est déjà dans l'éditeur, qui ne relira rien.
+                None => {
+                    let _ = self.fs.close(p.handle());
+                    self.source = None;
+                }
+            }
+        }
+        self.known = new.map(|new| (path, new));
+        Ok(followed)
     }
     fn reply(&mut self, op: u8, data: &[u8], out: &mut [u8]) -> rt::Result<usize> {
         match (op, data) {
@@ -325,13 +403,14 @@ impl Session<'_> {
                 }
                 Ok(0)
             }
-            (wire::SAVE, []) => {
+            (wire::SAVE, flag @ ([] | [1])) => {
                 if self.measure {
                     self.input.leave()?;
                     console::edit(2)?;
                 }
-                self.save()?;
-                Ok(0)
+                let followed = self.save(!flag.is_empty())?;
+                out[0] = 1;
+                Ok(usize::from(followed))
             }
             (wire::FIN, []) => self.input.leave().map(|_| 0),
             _ => Err(rt::BAD_ARGUMENT),
@@ -374,8 +453,8 @@ pub fn run(
         return Err(rt::BAD_ARGUMENT);
     }
     let path = paths::resolve(fs, name)?;
-    let source = match Source::open(fs, &path) {
-        Ok(s) => Some(s),
+    let (source, known) = match Source::open(fs, &path) {
+        Ok((s, seen)) => (Some(s), Some((path.clone(), seen))),
         Err(w::NOT_FOUND) => {
             let (parent, leaf) = path.rsplit_once('/').unwrap_or((".", &path));
             if leaf.is_empty() || matches!(leaf, "." | "..") {
@@ -384,34 +463,35 @@ pub fn run(
             let parent = if parent.is_empty() { "/" } else { parent };
             let h = fs.directory(0, parent.as_bytes(), w::TRAVERSE)?;
             fs.simple(w::DIR_CLOSE, h)?;
-            None
+            (None, None)
         }
         Err(e) => return Err(e),
     };
-    let pinned = source.as_ref().and_then(|s| match s {
-        Source::Pages(p) => Some(p.handle()),
-        _ => None,
-    });
     let mut ports = Grant::new();
     let mut child = None;
+    let mut session = Session {
+        fs,
+        original: name,
+        path: &path,
+        input: Input::default(),
+        first_key: true,
+        measure: test,
+        source,
+        known,
+        upload: None,
+        trial,
+    };
     let result = (|| {
         ports.channels.0 = rt::value(rt::call(rt::IPC_CREATE, 0, 0, 0))?;
         ports.channels.1 = rt::value(rt::call(rt::IPC_CREATE, 0, 0, 0))?;
         child = Some(process::spawn(Program::Vi, args, ports.channels, 0)?);
-        Session {
-            fs,
-            original: name,
-            path: &path,
-            input: Input::default(),
-            first_key: true,
-            measure: test,
-            source,
-            upload: None,
-            trial,
-        }
-        .serve(ports.channels)
+        session.serve(ports.channels)
     })();
-    let closed = pinned.map_or(Ok(()), |h| fs.close(h));
+    let Session { fs, source, .. } = session;
+    let closed = match source {
+        Some(Source::Pages(p)) => fs.close(p.handle()),
+        _ => Ok(()),
+    };
     let released = ports.release(fs).and(closed);
     let Some(child) = child else {
         result?;

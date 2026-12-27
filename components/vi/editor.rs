@@ -3,7 +3,7 @@ use alloc::string::String;
 use nova_cli::{console, protocol as w, runtime as rt};
 
 pub const PROMPT_MAX: usize = 1024;
-const REFUS: &str = "fichier existant : remplacement refusé, enregistrer avec :w autre-nom";
+const REFUS: &str = "fichier existant : ajouter ! pour le remplacer";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
@@ -26,7 +26,8 @@ pub struct Editor {
 }
 
 pub trait Storage {
-    fn publish(&mut self, name: &str, text: &[u8]) -> rt::Result<()>;
+    /// `force` demande le remplacement d'un autre fichier existant.
+    fn publish(&mut self, name: &str, text: &[u8], force: bool) -> rt::Result<()>;
 }
 
 impl Editor {
@@ -89,7 +90,7 @@ impl Editor {
             "mot introuvable"
         };
     }
-    fn write(&mut self, other: Option<&str>, io: &mut impl Storage) -> bool {
+    fn write(&mut self, other: Option<&str>, force: bool, io: &mut impl Storage) -> bool {
         if let Some(name) = other
             && self
                 .name
@@ -100,12 +101,8 @@ impl Editor {
             return false;
         }
         let name = other.unwrap_or(&self.name);
-        if self.exists && name == self.name {
-            self.message = REFUS;
-            return false;
-        }
         let text = self.parked.as_mut().unwrap_or(&mut self.buf);
-        match io.publish(name, text.compact().as_bytes()) {
+        match io.publish(name, text.compact().as_bytes(), force) {
             Ok(()) => {
                 if let Some(name) = other {
                     self.name.clear();
@@ -139,19 +136,20 @@ impl Editor {
             self.find();
             return false;
         }
-        // Le `!` de `w`, `x` et `wq` est admis sans rien forcer : un nom occupé reste refusé.
+        // Le fichier ouvert se remplace sans `!`. Le `!` vise un autre fichier existant.
+        let force = prompt.ends_with('!');
         match prompt.as_str() {
             "q!" => return true,
             "q" if !self.dirty() => return true,
             "q" => self.message = "modifications non sauvegardées",
             "x" | "x!" | "wq" | "wq!" if self.exists && !self.dirty() => return true,
-            "x" | "x!" | "wq" | "wq!" => return self.write(None, io),
+            "x" | "x!" | "wq" | "wq!" => return self.write(None, force, io),
             "w" | "w!" => {
-                self.write(None, io);
+                self.write(None, force, io);
             }
             command => match command.strip_prefix("w! ").or(command.strip_prefix("w ")) {
                 Some(name) if !name.is_empty() => {
-                    self.write(Some(name), io);
+                    self.write(Some(name), command.starts_with("w! "), io);
                 }
                 _ => self.message = "commande non prise en charge",
             },
