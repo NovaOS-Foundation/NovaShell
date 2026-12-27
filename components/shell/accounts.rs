@@ -4,8 +4,8 @@ use alloc::{format, string::String, vec::Vec};
 use nova_cli::{console, runtime as rt, tty};
 use tty::accounts as w;
 
-pub const COMMANDS: [&str; 13] = [
-    "whoami", "id", "groups", "users", "useradd", "userdel", "usermod", "passwd", "groupadd", "groupdel", "login", "lock", "audit",
+pub const COMMANDS: [&str; 14] = [
+    "whoami", "id", "groups", "users", "useradd", "userdel", "usermod", "passwd", "groupadd", "groupdel", "login", "lock", "audit", "fido",
 ];
 
 /// Réponse du service : état, nombre joint et texte.
@@ -159,6 +159,14 @@ fn refusal(state: u8, number: u32) -> String {
         w::NOBODY => "personne n'est connecté : « login nom »",
         w::PASSWORD_LENGTH => "mot de passe refusé : de 8 à 128 caractères",
         w::NO_TABLE => "aucune table crontab",
+        w::NO_SECURITY_KEY => "aucune clé de sécurité de ce nom, ou ce compte n'en a pas",
+        w::KEY_GONE => "clé de sécurité retirée, ou pas touchée à temps",
+        w::KEY_UNSUITABLE => "cette clé ne convient pas : il lui faut FIDO2 et « hmac-secret », sans code à chaque usage",
+        w::KEY_PIN => "cette clé demande son code PIN, que NovaOS ne sait pas encore saisir",
+        w::KEY_KNOWN => "cette clé est déjà inscrite",
+        w::KEY_UNKNOWN => "cette clé n'est pas inscrite pour ce compte",
+        w::REQUIRED => "un administrateur exige cette méthode : inscris une autre clé avant de retirer celle-ci",
+        w::KEY_FALSE => "réponse de la clé refusée : elle ne prouve rien",
         _ => "réponse inconnue du service des comptes",
     })
 }
@@ -181,6 +189,24 @@ fn act(op: u8, fields: &[&str], done: &str) -> rt::Result<u64> {
         say(&format!("{done}\n"))?;
     }
     Ok(0)
+}
+
+/// Méthodes de connexion qu'un administrateur peut exiger.
+const METHODS: [&str; 1] = ["yubikey"];
+
+/// Nom, « 1 » pour un administrateur, et méthode exigée, dans n'importe quel ordre.
+fn new_account<'a>(args: &[&'a str]) -> Option<(&'a str, &'static str, &'a str)> {
+    let (mut user, mut admin, mut method) = (None, "", "");
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        match *arg {
+            "-a" => admin = "1",
+            "--force" if method.is_empty() => method = args.next().filter(|m| METHODS.contains(m))?,
+            arg if !arg.starts_with('-') && user.is_none() => user = Some(arg),
+            _ => return None,
+        }
+    }
+    Some((user?, admin, method))
 }
 
 /// Nouveau compte. Le premier est déjà connecté ; un autre choisira son mot de passe.
@@ -217,6 +243,23 @@ pub fn duration(minutes: Option<&str>) -> rt::Result<u64> {
 pub fn authorize() -> rt::Result<Option<String>> {
     let reply = request(w::AUTHORIZE, &[])?;
     Ok((reply.state != w::OK).then(|| explain(&reply)))
+}
+
+/// Clés de sécurité du compte connecté.
+fn keys() -> rt::Result<u64> {
+    let reply = request(w::KEYS, &[])?;
+    if reply.state != w::OK {
+        return fail(&explain(&reply));
+    }
+    if reply.number == 0 {
+        say("Aucune clé de sécurité. « fido --ajouter nom » en inscrit une.\n")?;
+        return Ok(0);
+    }
+    say(&reply.text)?;
+    if reply.number == 1 {
+        say("Une seule clé : inscris-en une seconde, et garde-la ailleurs.\n")?;
+    }
+    Ok(0)
 }
 
 /// Toutes les lignes, demandées par morceaux.
@@ -290,6 +333,12 @@ fn action(number: &str) -> &'static str {
         "23" => "table crontab supprimée",
         "24" => "table crontab lue",
         "25" => "table crontab refusée",
+        "26" => "clé de sécurité ajoutée",
+        "27" => "clé de sécurité retirée",
+        "28" => "clés de sécurité retirées par un administrateur",
+        "29" => "connexion sans la clé de sécurité, avec le code de secours",
+        "30" => "méthode de connexion exigée",
+        "31" => "méthode de connexion plus exigée",
         _ => "évènement inconnu",
     }
 }
@@ -304,9 +353,12 @@ pub fn command(name: &str, args: &[&str]) -> rt::Result<u64> {
         ("logout", _) => usage("logout"),
         ("lock", []) => act(w::LOCK, &[], ""),
         ("lock", _) => usage("lock"),
-        ("useradd", [user]) if !user.starts_with('-') => add(user, &[user], &format!("Compte {user} créé.")),
-        ("useradd", ["-a", user]) => add(user, &[user, "1"], &format!("Compte administrateur {user} créé.")),
-        ("useradd", _) => usage("useradd [-a] nom    (-a : administrateur)"),
+        ("useradd", args) => match new_account(args) {
+            Some((user, admin, method)) => add(user, &[user, admin, method], &format!(
+                "Compte {}{user} créé.", if admin.is_empty() { "" } else { "administrateur " },
+            )),
+            None => usage("useradd [-a] [--force yubikey] nom    (-a : administrateur)"),
+        },
         ("userdel", [user]) => act(w::DELETE, &[user], &format!("Compte {user} supprimé.")),
         ("userdel", _) => usage("userdel nom"),
         ("passwd", []) => act(w::PASSWORD, &[], "Mot de passe changé."),
@@ -321,16 +373,23 @@ pub fn command(name: &str, args: &[&str]) -> rt::Result<u64> {
         ("usermod", ["-rG", group, user]) => act(w::LEAVE, &[user, group], &format!("{user} n'est plus dans le groupe {group}.")),
         ("usermod", ["-L", user]) => act(w::SUSPEND, &[user], &format!("Compte {user} suspendu.")),
         ("usermod", ["-U", user]) => act(w::RESUME, &[user], &format!("Compte {user} rétabli.")),
-        ("usermod", _) => usage("usermod -aG|-rG groupe nom, ou usermod -L|-U nom"),
+        ("usermod", ["--force", "aucune", user] | [user, "--force", "aucune"]) => act(w::REQUIRE, &[user, ""], &format!(
+            "{user} peut de nouveau se passer de seconde méthode. S'il en a une, elle reste demandée jusqu'à son retrait."
+        )),
+        ("usermod", ["--force", method, user] | [user, "--force", method]) if METHODS.contains(method) => act(w::REQUIRE, &[user, method], &format!(
+            "{user} devra utiliser la méthode {method}, à inscrire à sa prochaine connexion s'il ne l'a pas encore."
+        )),
+        ("usermod", _) => usage("usermod -aG|-rG groupe nom, usermod -L|-U nom, ou usermod --force yubikey|aucune nom"),
         ("groupadd", [group]) => act(w::GROUP_ADD, &[group], &format!("Groupe {group} créé.")),
         ("groupadd", _) => usage("groupadd groupe"),
         ("groupdel", [group]) => act(w::GROUP_DELETE, &[group], &format!("Groupe {group} supprimé.")),
         ("groupdel", _) => usage("groupdel groupe"),
         ("users", []) => lines(w::LIST, |fields| {
-            let [user, admin, suspended, groups] = fields else { return Err(rt::BAD_ARGUMENT) };
+            let [user, admin, suspended, groups, method] = fields else { return Err(rt::BAD_ARGUMENT) };
             let role = if *admin == "1" { "administrateur" } else { "utilisateur" };
             let state = if *suspended == "1" { ", suspendu" } else { "" };
-            say(&format!("{user}  {role}{state}  groupes : {}\n", groups.replace(',', " ")))
+            let required = if method.is_empty() { String::new() } else { format!("  exigé : {method}") };
+            say(&format!("{user}  {role}{state}  groupes : {}{required}\n", groups.replace(',', " ")))
         }),
         ("users", _) => usage("users"),
         ("audit", []) => lines(w::AUDIT, |fields| {
@@ -348,6 +407,16 @@ pub fn command(name: &str, args: &[&str]) -> rt::Result<u64> {
             say(&line)
         }),
         ("audit", _) => usage("audit"),
+        ("fido", []) => keys(),
+        ("fido", ["-a" | "--ajouter", key]) => act(w::KEY_ADD, &[key], &format!(
+            "Clé {key} inscrite. La retirer du PC verrouille l'écran."
+        )),
+        ("fido", ["-d" | "--retirer", key]) => act(w::KEY_REMOVE, &[key], &format!("Clé {key} retirée du compte.")),
+        ("fido", ["-L" | "--liberer", user]) => act(w::KEY_FREE, &[user], &format!(
+            "{user} n'a plus de clé de sécurité.\n\
+             Ses fichiers chiffrés demandent toujours son mot de passe et son code de secours."
+        )),
+        ("fido", _) => usage("fido, fido --ajouter|--retirer clé, ou fido --liberer nom"),
         _ => Err(rt::BAD_ARGUMENT),
     }
 }

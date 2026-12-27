@@ -72,7 +72,12 @@ pub fn answer(name: &str, args: &[&str], lang: documentation::Language, focused:
                 && !literal_dash
                 && !matches!(arg, "--help" | "--version")
                 && !journal_option
-                && !matches!((name, arg), ("protect", "--duree") | ("passwd", "--secours"))
+                && !matches!(
+                    (name, arg),
+                    ("protect", "--duree")
+                        | ("passwd", "--secours")
+                        | ("fido", "--ajouter" | "--retirer" | "--liberer" | "-a" | "-d" | "-L")
+                )
             {
                 return invalid(arg, error_language, focused);
             }
