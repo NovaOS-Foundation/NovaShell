@@ -32,7 +32,8 @@ impl Aliases {
         if script && !self.0.contains_key(name) && self.0.len() >= 64 {
             return Err(rt::LIMIT);
         }
-        let words = lexer::tokens(value)?
+        let words = lexer::tokens(value)
+            .map_err(|e| if e == lexer::UNCLOSED { rt::BAD_ARGUMENT } else { e })?
             .into_iter()
             .map(|t| match t {
                 Token::Name(s) => Ok(String::from(s)),

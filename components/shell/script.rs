@@ -40,7 +40,10 @@ impl Frame {
             ..Self::default()
         }
     }
-    fn set(&mut self, name: &str, value: &str, export: bool) -> rt::Result<()> {
+    pub(super) fn value(&self, name: &str) -> Option<&str> {
+        self.vars.get(name).map(|(v, _)| v.as_str())
+    }
+    pub(super) fn set(&mut self, name: &str, value: &str, export: bool) -> rt::Result<()> {
         if !lexer::identifier(name) {
             return Err(rt::BAD_ARGUMENT);
         }

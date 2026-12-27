@@ -23,6 +23,7 @@ mod lexer;
 mod line_editor;
 mod parser;
 mod paths;
+mod prompt;
 mod script;
 mod journal;
 mod services;
@@ -93,6 +94,9 @@ fn session() -> rt::Result<()> {
         return Err(rt::REFUSED);
     }
     let mut frame = script::Frame::default();
+    if rt::config(tty::PC_SCREEN) == 1 {
+        frame.set("PROMPT", prompt::SCREEN, false)?;
+    }
     let mut history = history::History::configured()?;
     let mut input = input::Input::default();
     #[cfg(feature = "nsh-hid-6e")]
@@ -105,7 +109,8 @@ fn session() -> rt::Result<()> {
         if test {
             console::edit(2)?;
         }
-        let input_line = line_editor::line(&mut input, &history, &mut fs, &frame.aliases, "nsh> ", false);
+        let prompt = prompt::Prompt::evaluate(frame.value("PROMPT"), &mut fs);
+        let input_line = line_editor::line(&mut input, &history, &mut fs, &frame.aliases, &prompt, false);
         let result = (|| {
             let mut source = input_line?;
             // Literal arguments stay out of the focused history unless their owner
@@ -125,7 +130,7 @@ fn session() -> rt::Result<()> {
                             &history,
                             &mut fs,
                             &frame.aliases,
-                            "...> ",
+                            &prompt::Prompt::plain("...> "),
                             private,
                         )?;
                         if source.len() + 1 + more.len() > lexer::SOURCE_MAX {

@@ -1,5 +1,6 @@
 use super::builtins::console_action;
 use super::input::{Input, Key};
+use super::prompt::Prompt;
 use alloc::string::String;
 use nova_cli::{
     console::{edit, write},
@@ -19,17 +20,19 @@ pub fn line(
     history: &super::history::History,
     fs: &mut nova_cli::fileapi::Client,
     aliases: &super::aliases::Aliases,
-    prompt: &str,
+    prompt: &Prompt,
     private: bool,
 ) -> rt::Result<String> {
     input.remember = false;
     input.private = private;
-    let mut prompt = if private { "[*]> " } else { prompt };
+    let masked = Prompt::plain("[*]> ");
+    let mut prompt = if private { &masked } else { prompt };
+    // Une ligne de 80 colonnes contient l'invite, la fenêtre et le curseur.
     let window = if !fs.has_ports() {
-        (rt::config(2) as usize).saturating_sub(prompt.len() + 1).max(4)
-    } else { WINDOW };
+        (rt::config(2) as usize).saturating_sub(prompt.width() + 1).max(4)
+    } else { WINDOW.min(79 - prompt.width()) };
     console_action(tty::FRESH_LINE)?;
-    write(tty::OUTPUT, prompt)?;
+    prompt.draw()?;
     let mut s = String::new();
     let (mut pos, mut left) = (0, 0);
     let mut invalid = None;
@@ -52,16 +55,17 @@ pub fn line(
             #[cfg(feature = "nsh-hid-6e")]
             Key::Clear => {
                 console_action(tty::CLEAR_SCREEN)?;
-                if input.private { write(tty::OUTPUT, prompt)?; continue; }
+                prompt.draw()?;
+                if input.private { continue; }
             }
             #[cfg(feature = "nsh-hid-6e")]
             Key::Private if s.is_empty() => {
                 input.private = true;
                 input.remember = false;
-                prompt = "[*]> ";
+                prompt = &masked;
                 edit(0)?;
                 console_action(tty::ERASE_EOL)?;
-                write(tty::OUTPUT, prompt)?;
+                prompt.draw_last()?;
                 continue;
             }
             #[cfg(feature = "nsh-hid-6e")]
@@ -144,10 +148,10 @@ pub fn line(
         // Récrire la fenêtre entière évite de compter les colonnes des accents et des idéogrammes.
         edit(0)?;
         console_action(tty::ERASE_EOL)?;
-        write(tty::OUTPUT, prompt)?;
+        prompt.draw_last()?;
         write(tty::OUTPUT, &s[left..right])?;
         edit(0)?;
-        write(tty::OUTPUT, prompt)?;
+        prompt.draw_last()?;
         write(tty::OUTPUT, &s[left..pos])?;
     }
 }

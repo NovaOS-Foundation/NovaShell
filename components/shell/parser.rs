@@ -209,6 +209,8 @@ pub fn parse(s: &str) -> Result<List<'_>> {
     let tokens = lexer::tokens(s).map_err(|e| {
         if e == rt::LIMIT {
             Error::Limit
+        } else if e == lexer::UNCLOSED {
+            Error::Incomplete
         } else {
             Error::Invalid
         }

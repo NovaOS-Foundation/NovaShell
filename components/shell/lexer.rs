@@ -2,6 +2,8 @@ use alloc::{string::String, vec::Vec};
 use nova_cli::{runtime as rt, tty};
 
 pub const SOURCE_MAX: usize = 8192;
+/// Guillemet ou apostrophe encore ouvert à la fin du texte. Propre à l'analyse, jamais un statut.
+pub const UNCLOSED: u64 = u64::MAX - 1;
 const TOKEN_MAX: usize = 512;
 
 #[derive(Clone, Default, Debug)]
@@ -98,7 +100,7 @@ fn scan(s: &str, mut literal: impl FnMut(&str, bool, bool) -> rt::Result<()>) ->
         }
     }
     if quote.is_some() {
-        return Err(rt::BAD_ARGUMENT);
+        return Err(UNCLOSED);
     }
     Ok(pos)
 }
