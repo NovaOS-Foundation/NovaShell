@@ -15,7 +15,24 @@ struct Reply {
     text: String,
 }
 
+/// Compte d'une tâche planifiée, donné par le noyau : elle n'a pas accès au service.
+static TASK: spin::Mutex<Option<String>> = spin::Mutex::new(None);
+pub fn attested(who: String) {
+    *TASK.lock() = Some(who);
+}
+
 fn request(op: u8, fields: &[&str]) -> rt::Result<Reply> {
+    if let Some(who) = TASK.lock().as_ref()
+        && (op == w::WHO || op == w::ID && fields == [who.split('\t').next().unwrap_or("")])
+    {
+        return Ok(Reply { state: w::OK, number: 0, text: who.clone() });
+    }
+    let (state, number, text) = exchange(op, fields, &[])?;
+    Ok(Reply { state, number, text: String::from_utf8(text).map_err(|_| rt::BAD_ARGUMENT)? })
+}
+
+/// Demande et réponse telles quelles : `data` suit les champs, sans longueur.
+fn exchange(op: u8, fields: &[&str], data: &[u8]) -> rt::Result<(u8, u32, Vec<u8>)> {
     let mut b = Vec::new();
     b.try_reserve_exact(tty::ACCOUNT_BYTES).map_err(|_| rt::NO_MEMORY)?;
     b.push(op);
@@ -23,12 +40,77 @@ fn request(op: u8, fields: &[&str]) -> rt::Result<Reply> {
         b.push(u8::try_from(field.len()).map_err(|_| rt::BAD_ARGUMENT)?);
         b.extend(field.as_bytes());
     }
+    b.extend(data);
     let n = b.len();
+    if n > tty::ACCOUNT_BYTES {
+        return Err(rt::LIMIT);
+    }
     b.resize(tty::ACCOUNT_BYTES, 0);
     let n = rt::value(rt::call(tty::CONSOLE, tty::ACCOUNTS.into(), b.as_mut_ptr() as u64, n as u64))? as usize;
     let b = b.get(..n).filter(|b| b.len() >= w::HEADER).ok_or(rt::BAD_ARGUMENT)?;
-    let text = core::str::from_utf8(&b[w::HEADER..]).map_err(|_| rt::BAD_ARGUMENT)?;
-    Ok(Reply { state: b[0], number: u32::from_le_bytes(b[1..w::HEADER].try_into().unwrap()), text: String::from(text) })
+    Ok((b[0], u32::from_le_bytes(b[1..w::HEADER].try_into().unwrap()), b[w::HEADER..].to_vec()))
+}
+
+/// Table crontab d'un compte, vide pour le sien. `None` : il n'en a pas.
+pub fn table(user: &str) -> rt::Result<Result<Option<Vec<u8>>, String>> {
+    let mut table = Vec::new();
+    loop {
+        let (state, total, part) = exchange(w::TABLE_READ, &[user], &(table.len() as u32).to_le_bytes())?;
+        match state {
+            w::OK => (),
+            w::NO_TABLE => return Ok(Ok(None)),
+            _ => return Ok(Err(refusal(state, total))),
+        }
+        table.extend(&part);
+        if table.len() >= total as usize {
+            return Ok(Ok(Some(table)));
+        }
+        if part.is_empty() {
+            return Err(rt::BAD_ARGUMENT);
+        }
+    }
+}
+/// Remplace la table. Rend la raison d'un refus.
+pub fn install_table(user: &str, table: &[u8]) -> rt::Result<Option<String>> {
+    let step = tty::ACCOUNT_BYTES - 64;
+    let mut at = 0;
+    loop {
+        let part = &table[at..table.len().min(at + step)];
+        let mut data = Vec::with_capacity(8 + part.len());
+        data.extend((table.len() as u32).to_le_bytes());
+        data.extend((at as u32).to_le_bytes());
+        data.extend(part);
+        let (state, number, _) = exchange(w::TABLE_WRITE, &[user], &data)?;
+        if state != w::OK {
+            return Ok(Some(refusal(state, number)));
+        }
+        at += part.len();
+        if at == table.len() {
+            return Ok(None);
+        }
+    }
+}
+pub fn delete_table(user: &str) -> rt::Result<Option<String>> {
+    let (state, number, _) = exchange(w::TABLE_DELETE, &[user], &[])?;
+    Ok((state != w::OK).then(|| refusal(state, number)))
+}
+/// Vrai si ce compte existe. Sinon, la raison.
+pub fn exists(user: &str) -> rt::Result<Result<bool, String>> {
+    let reply = request(w::ID, &[user])?;
+    Ok(match reply.state {
+        w::OK => Ok(true),
+        w::MISSING | w::INVALID => Ok(false),
+        _ => Err(explain(&reply)),
+    })
+}
+/// Compte connecté et droit d'administration, ou la raison de son absence.
+pub fn account() -> rt::Result<Result<(String, bool), String>> {
+    let reply = request(w::WHO, &[])?;
+    if reply.state != w::OK {
+        return Ok(Err(explain(&reply)));
+    }
+    let mut fields = reply.text.trim_end().split('\t');
+    Ok(Ok((String::from(fields.next().unwrap_or("")), fields.next() == Some("1"))))
 }
 
 /// Compte connecté et droit d'administration. Rien hors d'un PC, ou sans compte.
@@ -54,10 +136,13 @@ pub fn reference(user: &str) -> rt::Result<Result<[u8; 16], String>> {
 }
 
 fn explain(reply: &Reply) -> String {
-    String::from(match reply.state {
+    refusal(reply.state, reply.number)
+}
+fn refusal(state: u8, number: u32) -> String {
+    String::from(match state {
         w::FORBIDDEN => "réservé à un administrateur",
         w::FAILED => "nom ou mot de passe faux",
-        w::WAIT => return format!("trop d'essais, attends {} s", reply.number),
+        w::WAIT => return format!("trop d'essais, attends {number} s"),
         w::INVALID => "nom refusé : minuscules, chiffres et « - », 32 caractères au plus",
         w::EXISTS => "existe déjà",
         w::MISSING => "compte ou groupe introuvable",
@@ -73,6 +158,7 @@ fn explain(reply: &Reply) -> String {
         w::CONNECTED => "un compte est déjà connecté : « logout » d'abord",
         w::NOBODY => "personne n'est connecté : « login nom »",
         w::PASSWORD_LENGTH => "mot de passe refusé : de 8 à 128 caractères",
+        w::NO_TABLE => "aucune table crontab",
         _ => "réponse inconnue du service des comptes",
     })
 }
@@ -200,6 +286,10 @@ fn action(number: &str) -> &'static str {
         "19" => "donnée surprotégée ouverte",
         "20" => "durée des accords changée",
         "21" => "code de secours remplacé",
+        "22" => "table crontab installée",
+        "23" => "table crontab supprimée",
+        "24" => "table crontab lue",
+        "25" => "table crontab refusée",
         _ => "évènement inconnu",
     }
 }

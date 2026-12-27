@@ -2,7 +2,10 @@
 use nova_cli::{runtime as rt, tty};
 pub use nova_cli::terminal_key::Key;
 fn byte() -> rt::Result<u8> {
-    Ok(rt::value(rt::call(tty::CONSOLE, tty::INPUT.into(), 0, 0))? as u8)
+    read(0)
+}
+fn read(mode: u64) -> rt::Result<u8> {
+    Ok(rt::value(rt::call(tty::CONSOLE, tty::INPUT.into(), mode, 0))? as u8)
 }
 #[derive(Default)]
 pub struct Input {
@@ -13,10 +16,17 @@ pub struct Input {
     failed: bool,
     pub remember: bool,
     pub private: bool,
+    /// Des tâches planifiées peuvent interrompre l'attente de la prochaine touche.
+    pub idle: bool,
+    /// Ctrl+C et Ctrl+D sont rendus à une commande qui lit du texte.
+    text: bool,
     skip_lf: bool,
     pending: Option<u8>,
 }
 impl Input {
+    pub fn text() -> Self {
+        Self { text: true, ..Self::default() }
+    }
     pub fn terminal_failed(&self) -> bool { self.failed }
     #[cfg(feature = "nsh-hid-6e")]
     pub fn focused(fr: bool, endpoint: Option<u64>) -> rt::Result<Self> {
@@ -58,7 +68,7 @@ impl Input {
         }
         let b = match self.pending.take() {
             Some(b) => b,
-            None => byte()?,
+            None => read(if self.idle { tty::INPUT_IDLE } else { 0 })?,
         };
         if core::mem::take(&mut self.skip_lf) && b == 10 {
             return Ok(Key::Ignore);
@@ -75,6 +85,8 @@ impl Input {
             2 => Key::Left,
             6 => Key::Right,
             12 => Key::Clear,
+            3 if self.text => Key::Cancel,
+            4 if self.text => Key::Eof,
             27 => {
                 let prefix = byte()?;
                 if !matches!(prefix, b'[' | b'O') {

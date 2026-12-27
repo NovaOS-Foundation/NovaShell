@@ -74,17 +74,18 @@ fn read_search(input: &mut Input, n: usize, width: usize) -> rt::Result<String> 
 }
 
 pub fn open(args: &[&str], lang: documentation::Language) -> rt::Result<u64> {
-    let Some((name, path)) = args.split_first() else {
+    if args.is_empty() {
         console::write(
             tty::ERROR,
             lang.select(
-                "usage: man command [subcommand...]\n",
-                "usage : man commande [sous-commande...]\n",
+                "usage: man [section] command [subcommand...]\n",
+                "usage : man [section] commande [sous-commande...]\n",
             ),
         )?;
         return Ok(rt::BAD_ARGUMENT);
-    };
-    let Some((page, mut body)) = documentation::lookup(name).and_then(|p| Some((p, p.manual(path, lang, 80)?))) else {
+    }
+    let found = documentation::search(args).and_then(|(page, path)| Some((page, path, page.manual(path, lang, 80)?)));
+    let Some((page, path, mut body)) = found else {
         console::write(
             tty::ERROR,
             lang.select("man: page not found\n", "man : page absente\n"),
@@ -112,7 +113,8 @@ pub fn open(args: &[&str], lang: documentation::Language) -> rt::Result<u64> {
             draw(n, body.get(top + n))?;
         }
         let bar = alloc::format!(
-            "man {name} {}/{}  {}  {message}",
+            "man {} {}/{}  {}  {message}",
+            args[0..args.len() - path.len()].join(" "),
             top + 1,
             body.len(),
             lang.select("q quit  / search", "q quitter  / chercher")

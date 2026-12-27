@@ -22,6 +22,7 @@ pub fn line(
     aliases: &super::aliases::Aliases,
     prompt: &Prompt,
     private: bool,
+    idle: bool,
 ) -> rt::Result<String> {
     input.remember = false;
     input.private = private;
@@ -40,7 +41,15 @@ pub fn line(
     let mut draft = (String::new(), 0);
     let mut last_tab = false;
     loop {
-        let key = input.next()?;
+        input.idle = idle && s.is_empty();
+        let key = match input.next() {
+            Err(rt::WOULD_BLOCK) if input.idle => {
+                // L'invite disparaît : la prochaine session redessine la sienne à sa place.
+                prompt.erase()?;
+                return Err(rt::WOULD_BLOCK);
+            }
+            key => key?,
+        };
         // A release or modifier-only report leaves the last editing action intact.
         if matches!(key, Key::Ignore) { continue; }
         let repeat = last_tab;

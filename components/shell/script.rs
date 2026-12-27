@@ -14,7 +14,9 @@ use nova_cli::{command::Program, console, fileapi::Client, protocol as w, runtim
 
 const STEPS: usize = 1024;
 const FRAMES: usize = 4;
-const VAR_BYTES: usize = 4096;
+/// Une table crontab de taille maximale tient dans l'environnement de sa commande.
+const VARS: usize = 1024;
+const VAR_BYTES: usize = tty::TASK_BYTES;
 
 #[derive(Default)]
 pub struct Frame {
@@ -43,13 +45,17 @@ impl Frame {
     pub(super) fn value(&self, name: &str) -> Option<&str> {
         self.vars.get(name).map(|(v, _)| v.as_str())
     }
+    /// Valeur que recevrait une commande lancée d'ici.
+    pub(super) fn exported(&self, name: &str) -> Option<&str> {
+        self.vars.get(name).filter(|(_, exported)| *exported).map(|(v, _)| v.as_str())
+    }
     pub(super) fn set(&mut self, name: &str, value: &str, export: bool) -> rt::Result<()> {
         if !lexer::identifier(name) {
             return Err(rt::BAD_ARGUMENT);
         }
         let prev = self.vars.get(name);
         let used: usize = self.vars.iter().map(|(k, (v, _))| k.len() + v.len()).sum();
-        if (prev.is_none() && self.vars.len() >= 32)
+        if (prev.is_none() && self.vars.len() >= VARS)
             || used - prev.map_or(0, |(v, _)| name.len() + v.len()) + name.len() + value.len()
                 > VAR_BYTES
         {
@@ -293,7 +299,8 @@ impl<'a> Engine<'a> {
             console::write(tty::ERROR, f.language().select("unknown command\n", "commande inconnue\n"))?;
             return Ok(Flow::Status(127));
         }
-        let page = nova_cli::documentation::lookup(&name);
+        // Mêmes options et mêmes messages que cronie : ni --help ni --version.
+        let page = nova_cli::documentation::lookup(&name).filter(|_| !super::crontab::COMMANDS.contains(&name.as_str()));
         let probe = self.test && option_env!("NOVA_DOC_TRACE") == Some("1") && name == "@probe";
         if page.is_some() || probe {
             let language = nova_cli::documentation::Language::from_tag(
@@ -339,14 +346,14 @@ impl<'a> Engine<'a> {
             if name == "man" {
                 let args = literal.strip_prefix(&["--"]).unwrap_or(&literal);
                 if focused {
-                    let Some((name, topic)) = args.split_first() else { return Err(rt::BAD_ARGUMENT); };
+                    if args.is_empty() { return Err(rt::BAD_ARGUMENT); }
                     // Cette session n'a pas l'écran : la page défile, sans mise en forme.
-                    let page = nova_cli::documentation::lookup(name)
-                        .and_then(|page| page.manual(topic, language, 79)).ok_or(w::NOT_FOUND)?;
+                    let (page, topic) = nova_cli::documentation::search(args).ok_or(w::NOT_FOUND)?;
+                    let page = page.manual(topic, language, 79).ok_or(w::NOT_FOUND)?;
                     for line in page {
                         console::write(tty::OUTPUT, &alloc::format!("{}\n", line.text))?;
                     }
-                    if *name == "nsh" && !self.fs.has_ports() { builtins::focused_help(language)?; }
+                    if args[0] == "nsh" && !self.fs.has_ports() { builtins::focused_help(language)?; }
                     return Ok(Flow::Status(0));
                 }
                 return super::manual::open(args, language)
@@ -434,6 +441,7 @@ impl<'a> Engine<'a> {
                 status
             }
             _ if super::accounts::COMMANDS.contains(&name.as_str()) => super::accounts::command(&name, &argv)?,
+            _ if super::crontab::COMMANDS.contains(&name.as_str()) => super::crontab::command(self, f, &name, &argv, depth)?,
             _ if super::rights::COMMANDS.contains(&name.as_str()) => super::rights::command(self.fs, &name, &argv)?,
             _ if super::protection::COMMANDS.contains(&name.as_str()) => super::protection::command(self.fs, &name, &argv)?,
             "@services" if depth == 0 => {
@@ -564,6 +572,9 @@ impl<'a> Engine<'a> {
             _ => return Err(rt::BAD_ARGUMENT),
         })
     }
+    pub(super) fn files(&mut self) -> &mut Client {
+        self.fs
+    }
     fn file(&mut self, f: &Frame, path: &str, depth: usize, direct: bool) -> rt::Result<u64> {
         if depth >= FRAMES {
             return Err(rt::LIMIT);
@@ -577,7 +588,7 @@ impl<'a> Engine<'a> {
         }
         self.script(f, &source, depth)
     }
-    fn script(&mut self, outer: &Frame, src: &str, depth: usize) -> rt::Result<u64> {
+    pub(super) fn script(&mut self, outer: &Frame, src: &str, depth: usize) -> rt::Result<u64> {
         if depth >= FRAMES {
             return Err(rt::LIMIT);
         }

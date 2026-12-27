@@ -187,7 +187,7 @@ struct Session<'a> {
 impl Session<'_> {
     /// Rend vrai si la suite non lue de l'éditeur vient maintenant du nouveau fichier.
     fn save(&mut self, force: bool) -> rt::Result<bool> {
-        let upload = self.upload.take().ok_or(rt::BAD_ARGUMENT)?;
+        let mut upload = self.upload.take().ok_or(rt::BAD_ARGUMENT)?;
         if upload.name.len() != upload.name_len || upload.text.len() != upload.text_len {
             return Err(rt::BAD_ARGUMENT);
         }
@@ -199,6 +199,12 @@ impl Session<'_> {
             return Err(rt::BAD_ARGUMENT);
         }
         core::str::from_utf8(&upload.text).map_err(|_| rt::BAD_ARGUMENT)?;
+        // Comme tout vi, la dernière ligne finit par un saut de ligne : crontab, entre autres,
+        // refuse un fichier qui n'en a pas. Une fin non lue par l'éditeur reste comme elle était.
+        if upload.suffix.is_none() && upload.text.last().is_some_and(|b| *b != b'\n') {
+            upload.text.try_reserve_exact(1).map_err(|_| rt::NO_MEMORY)?;
+            upload.text.push(b'\n');
+        }
         if let Some(Source::Pages(ref mut p)) = self.source {
             p.check(self.fs, self.path)?;
             // Lire une page peut dater l'accès, donc changer la révision.

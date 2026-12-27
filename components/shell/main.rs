@@ -13,6 +13,10 @@ mod aliases;
 mod builtins;
 mod capabilities;
 mod completion;
+mod crontab;
+#[allow(dead_code)]
+#[path = "../../novaOS/user/novaauth/cron/src/table.rs"]
+mod crontab_table;
 mod doc_options;
 mod executor;
 mod glob;
@@ -30,6 +34,7 @@ mod rights;
 mod script;
 mod journal;
 mod services;
+mod task;
 mod netctl;
 mod netctl_command;
 #[cfg(feature = "transactions-t3-probe")]
@@ -79,6 +84,12 @@ fn session() -> rt::Result<()> {
         }
     };
     mark(b"ech debut");
+    if rt::config(tty::PC_SCREEN) == tty::ON_SCHEDULE {
+        return match task::run(&mut fs)? {
+            0 => Ok(()),
+            status => Err(status),
+        };
+    }
     if !offline {
         fs.mount()?;
     }
@@ -98,15 +109,18 @@ fn session() -> rt::Result<()> {
     }
     let mut frame = script::Frame::default();
     // Sur un PC, une session appartient à un compte, ou à personne.
-    let account = if rt::config(tty::PC_SCREEN) == 1 {
+    let account = if rt::config(tty::PC_SCREEN) == tty::ON_SCREEN {
         frame.set("PROMPT", prompt::SCREEN, false)?;
         frame.set("HOME", &nova_cli::directory::cwd(&mut fs)?, true)?;
+        frame.set_language(true)?;
         accounts::connected().ok()
     } else {
         None
     };
     let mut history = history::History::configured()?;
     let mut input = input::Input::default();
+    // Personne n'est connecté : l'invite vide laisse passer les tâches planifiées.
+    let idle = matches!(account, Some(None));
     #[cfg(feature = "nsh-hid-6e")]
     if focused {
         let fr = config & 1 != 0;
@@ -114,12 +128,19 @@ fn session() -> rt::Result<()> {
         input = input::Input::focused(fr, mounted_focus.then(|| rt::config(3)))?;
     }
     let mut lost = false;
+    let watch = rt::config(tty::PC_SCREEN) == tty::ON_WATCH;
+    if watch {
+        task::watch()?;
+    }
     let exit = loop {
+        if watch {
+            break 0;
+        }
         if test {
             console::edit(2)?;
         }
         let prompt = prompt::Prompt::evaluate(frame.value("PROMPT"), &mut fs);
-        let input_line = line_editor::line(&mut input, &history, &mut fs, &frame.aliases, &prompt, false);
+        let input_line = line_editor::line(&mut input, &history, &mut fs, &frame.aliases, &prompt, false, idle);
         let result = (|| {
             let mut source = input_line?;
             // Literal arguments stay out of the focused history unless their owner
@@ -141,6 +162,7 @@ fn session() -> rt::Result<()> {
                             &frame.aliases,
                             &prompt::Prompt::plain("...> "),
                             private,
+                            false,
                         )?;
                         if source.len() + 1 + more.len() > lexer::SOURCE_MAX {
                             return Err(rt::LIMIT);
@@ -170,6 +192,7 @@ fn session() -> rt::Result<()> {
         match result {
             Ok(script::Flow::Exit(n)) => break n,
             Ok(_) => (),
+            Err(rt::WOULD_BLOCK) if idle => break 0,
             Err(rt::CANCELLED) if focused => { frame.status = 130; }
             Err(line_editor::END_OF_INPUT) if focused || network_console => break 0,
             Err(e) if focused && input.terminal_failed() => {
@@ -203,6 +226,9 @@ fn session() -> rt::Result<()> {
             console::write(tty::ERROR, "La clé ne rend plus tes fichiers. Tape « logout », rebranche-la, puis Ctrl+O et « login ».\n")?;
         }
     };
+    if account.is_some() {
+        task::finish()?;
+    }
     if rt::config(11) != 0 {
         // Le seul lanceur de cette session ferme son portefeuille avant le volume
         // qui assure la purge des vues privées. Le noyau authentifie l'appelant.

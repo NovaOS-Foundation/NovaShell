@@ -64,6 +64,11 @@ impl Prompt {
         self.draw_last()
     }
 
+    /// Retire l'invite de l'écran, comme si elle n'avait pas été affichée.
+    pub fn erase(&self) -> rt::Result<()> {
+        rt::value(rt::call(tty::CONSOLE, tty::SCREEN.into(), tty::ERASE_LINES, self.above.len() as u64)).map(|_| ())
+    }
+
     pub fn draw_last(&self) -> rt::Result<()> {
         draw(&self.last)
     }

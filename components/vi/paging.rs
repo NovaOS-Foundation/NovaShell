@@ -37,7 +37,16 @@ pub fn prefix(link: &mut wire::Link, len: usize) -> rt::Result<(String, Tail)> {
         skipped_rows: 0,
     };
     let s = if len <= wire::EAGER {
-        String::from_utf8(read(link, 0, len, Vec::new())?).map_err(|_| rt::BAD_ARGUMENT)?
+        let mut v = read(link, 0, len, Vec::new())?;
+        // Le saut de ligne final n'ouvre pas une ligne de plus : nsh le remet à l'enregistrement.
+        // Celui d'une ligne vide, ou d'un texte en CRLF, reste visible et n'y est pas ajouté.
+        if let [.., before, b'\n'] = v[..]
+            && !matches!(before, b'\n' | b'\r')
+        {
+            v.pop();
+            t.len -= 1;
+        }
+        String::from_utf8(v).map_err(|_| rt::BAD_ARGUMENT)?
     } else {
         t.page(link, 0, Vec::new())?
     };
