@@ -431,6 +431,7 @@ impl<'a> Engine<'a> {
                 status
             }
             _ if super::accounts::COMMANDS.contains(&name.as_str()) => super::accounts::command(&name, &argv)?,
+            _ if super::rights::COMMANDS.contains(&name.as_str()) => super::rights::command(self.fs, &name, &argv)?,
             "@services" if depth == 0 => {
                 super::services::run(&argv)?;
                 0
@@ -500,7 +501,8 @@ impl<'a> Engine<'a> {
             }
             "true" | "false" if args.is_empty() => u64::from(name == "false"),
             "cd" => {
-                builtins::cd(self.fs, &args)?;
+                let home = f.value("HOME").filter(|_| args.is_empty()).map(String::from);
+                builtins::cd(self.fs, home.as_ref().map_or(&args[..], core::slice::from_ref))?;
                 0
             }
             "nsh" => match argv.as_slice() {

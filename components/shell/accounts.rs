@@ -38,6 +38,21 @@ pub fn who() -> Option<(String, bool)> {
     Some((String::from(fields.next()?), fields.next()? == "1"))
 }
 
+/// Nom du compte connecté, ou rien. Une erreur ne dit rien du compte.
+pub fn connected() -> rt::Result<Option<String>> {
+    let reply = request(w::WHO, &[])?;
+    Ok((reply.state == w::OK).then(|| String::from(reply.text.split('\t').next().unwrap_or(""))))
+}
+
+/// Identifiant d'un compte, ou la raison d'un refus.
+pub fn reference(user: &str) -> rt::Result<Result<[u8; 16], String>> {
+    let reply = request(w::REFERENCE, &[user])?;
+    if reply.state != w::OK {
+        return Ok(Err(explain(&reply)));
+    }
+    u128::from_str_radix(reply.text.trim_end(), 16).map(|id| Ok(id.to_be_bytes())).map_err(|_| rt::BAD_ARGUMENT)
+}
+
 fn explain(reply: &Reply) -> String {
     String::from(match reply.state {
         w::FORBIDDEN => "réservé à un administrateur",

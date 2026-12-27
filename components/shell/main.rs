@@ -25,6 +25,7 @@ mod line_editor;
 mod parser;
 mod paths;
 mod prompt;
+mod rights;
 mod script;
 mod journal;
 mod services;
@@ -95,9 +96,14 @@ fn session() -> rt::Result<()> {
         return Err(rt::REFUSED);
     }
     let mut frame = script::Frame::default();
-    if rt::config(tty::PC_SCREEN) == 1 {
+    // Sur un PC, une session appartient à un compte, ou à personne.
+    let account = if rt::config(tty::PC_SCREEN) == 1 {
         frame.set("PROMPT", prompt::SCREEN, false)?;
-    }
+        frame.set("HOME", &nova_cli::directory::cwd(&mut fs)?, true)?;
+        accounts::connected().ok()
+    } else {
+        None
+    };
     let mut history = history::History::configured()?;
     let mut input = input::Input::default();
     #[cfg(feature = "nsh-hid-6e")]
@@ -106,6 +112,7 @@ fn session() -> rt::Result<()> {
         frame.set_language(fr)?;
         input = input::Input::focused(fr, mounted_focus.then(|| rt::config(3)))?;
     }
+    let mut lost = false;
     let exit = loop {
         if test {
             console::edit(2)?;
@@ -183,6 +190,16 @@ fn session() -> rt::Result<()> {
                     &alloc::format!("saisie refusée : {}\n", console::reason(e)),
                 )?;
             }
+        }
+        // `login`, premier `useradd` ou clé retirée : les fichiers ouverts ne sont plus les bons.
+        if let Some(before) = &account
+            && accounts::connected().is_ok_and(|now| now != *before)
+        {
+            break 0;
+        }
+        if !lost && matches!(account, Some(Some(_))) && fs.simple(nova_cli::protocol::STAT, 0).is_err() {
+            lost = true;
+            console::write(tty::ERROR, "La clé ne rend plus tes fichiers. Tape « logout », rebranche-la, puis Ctrl+O et « login ».\n")?;
         }
     };
     if rt::config(11) != 0 {
