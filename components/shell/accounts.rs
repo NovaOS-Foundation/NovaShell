@@ -1,5 +1,5 @@
 //! Commandes de comptes. nsh porte la demande au service des comptes et en affiche la réponse.
-//! Il ne voit aucun mot de passe : le noyau les fait saisir en haut de l'écran.
+//! Il ne voit aucun mot de passe : le noyau les fait saisir.
 use alloc::{format, string::String, vec::Vec};
 use nova_cli::{console, runtime as rt, tty};
 use tty::accounts as w;
