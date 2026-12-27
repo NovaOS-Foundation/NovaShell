@@ -4,8 +4,8 @@ use alloc::{format, string::String, vec::Vec};
 use nova_cli::{console, runtime as rt, tty};
 use tty::accounts as w;
 
-pub const COMMANDS: [&str; 14] = [
-    "whoami", "id", "groups", "users", "useradd", "userdel", "usermod", "passwd", "groupadd", "groupdel", "login", "lock", "audit", "fido",
+pub const COMMANDS: [&str; 15] = [
+    "whoami", "id", "groups", "users", "useradd", "userdel", "usermod", "passwd", "groupadd", "groupdel", "login", "lock", "audit", "fido", "totp",
 ];
 
 /// Réponse du service : état, nombre joint et texte.
@@ -165,7 +165,9 @@ fn refusal(state: u8, number: u32) -> String {
         w::KEY_PIN => "cette clé demande son code PIN, que NovaOS ne sait pas encore saisir",
         w::KEY_KNOWN => "cette clé est déjà inscrite",
         w::KEY_UNKNOWN => "cette clé n'est pas inscrite pour ce compte",
-        w::REQUIRED => "un administrateur exige cette méthode : inscris une autre clé avant de retirer celle-ci",
+        w::REQUIRED => "un administrateur exige cette méthode : elle ne peut pas être retirée",
+        w::NO_TOTP => "ce compte n'utilise pas de codes à 6 chiffres",
+        w::NO_CLOCK => "l'heure du PC est inconnue : règle-la avant d'utiliser des codes à 6 chiffres",
         w::KEY_FALSE => "réponse de la clé refusée : elle ne prouve rien",
         _ => "réponse inconnue du service des comptes",
     })
@@ -191,8 +193,16 @@ fn act(op: u8, fields: &[&str], done: &str) -> rt::Result<u64> {
     Ok(0)
 }
 
+/// Un administrateur retire la seconde preuve d'un compte qui l'a perdue.
+fn free(user: &str) -> rt::Result<u64> {
+    act(w::KEY_FREE, &[user], &format!(
+        "{user} n'a plus ni clé de sécurité, ni codes à 6 chiffres.\n\
+         S'il avait une clé, ses fichiers chiffrés demandent toujours son mot de passe et son code de secours."
+    ))
+}
+
 /// Méthodes de connexion qu'un administrateur peut exiger.
-const METHODS: [&str; 1] = ["yubikey"];
+const METHODS: [&str; 2] = ["yubikey", "totp"];
 
 /// Nom, « 1 » pour un administrateur, et méthode exigée, dans n'importe quel ordre.
 fn new_account<'a>(args: &[&'a str]) -> Option<(&'a str, &'static str, &'a str)> {
@@ -335,10 +345,12 @@ fn action(number: &str) -> &'static str {
         "25" => "table crontab refusée",
         "26" => "clé de sécurité ajoutée",
         "27" => "clé de sécurité retirée",
-        "28" => "clés de sécurité retirées par un administrateur",
-        "29" => "connexion sans la clé de sécurité, avec le code de secours",
+        "28" => "clés et codes retirés par un administrateur",
+        "29" => "connexion avec le mot de passe et le code de secours",
         "30" => "méthode de connexion exigée",
         "31" => "méthode de connexion plus exigée",
+        "32" => "codes à 6 chiffres ajoutés",
+        "33" => "codes à 6 chiffres retirés",
         _ => "évènement inconnu",
     }
 }
@@ -357,7 +369,7 @@ pub fn command(name: &str, args: &[&str]) -> rt::Result<u64> {
             Some((user, admin, method)) => add(user, &[user, admin, method], &format!(
                 "Compte {}{user} créé.", if admin.is_empty() { "" } else { "administrateur " },
             )),
-            None => usage("useradd [-a] [--force yubikey] nom    (-a : administrateur)"),
+            None => usage("useradd [-a] [--force yubikey|totp] nom    (-a : administrateur)"),
         },
         ("userdel", [user]) => act(w::DELETE, &[user], &format!("Compte {user} supprimé.")),
         ("userdel", _) => usage("userdel nom"),
@@ -379,7 +391,7 @@ pub fn command(name: &str, args: &[&str]) -> rt::Result<u64> {
         ("usermod", ["--force", method, user] | [user, "--force", method]) if METHODS.contains(method) => act(w::REQUIRE, &[user, method], &format!(
             "{user} devra utiliser la méthode {method}, à inscrire à sa prochaine connexion s'il ne l'a pas encore."
         )),
-        ("usermod", _) => usage("usermod -aG|-rG groupe nom, usermod -L|-U nom, ou usermod --force yubikey|aucune nom"),
+        ("usermod", _) => usage("usermod -aG|-rG groupe nom, usermod -L|-U nom, ou usermod --force yubikey|totp|aucune nom"),
         ("groupadd", [group]) => act(w::GROUP_ADD, &[group], &format!("Groupe {group} créé.")),
         ("groupadd", _) => usage("groupadd groupe"),
         ("groupdel", [group]) => act(w::GROUP_DELETE, &[group], &format!("Groupe {group} supprimé.")),
@@ -412,10 +424,20 @@ pub fn command(name: &str, args: &[&str]) -> rt::Result<u64> {
             "Clé {key} inscrite. La retirer du PC verrouille l'écran."
         )),
         ("fido", ["-d" | "--retirer", key]) => act(w::KEY_REMOVE, &[key], &format!("Clé {key} retirée du compte.")),
-        ("fido", ["-L" | "--liberer", user]) => act(w::KEY_FREE, &[user], &format!(
-            "{user} n'a plus de clé de sécurité.\n\
-             Ses fichiers chiffrés demandent toujours son mot de passe et son code de secours."
-        )),
+        ("fido", ["-L" | "--liberer", user]) => free(user),
+        ("totp", []) => {
+            let reply = request(w::TOTP, &[])?;
+            match (reply.state, reply.number) {
+                (w::OK, 0) => say("Pas de codes à 6 chiffres. « totp --ajouter » en demande à chaque connexion.\n"),
+                (w::OK, _) => say("Un code à 6 chiffres est demandé à chaque connexion.\n"),
+                _ => return fail(&explain(&reply)),
+            }?;
+            Ok(0)
+        }
+        ("totp", ["-a" | "--ajouter"]) => act(w::TOTP_ADD, &[], "Un code de ton application est maintenant demandé à chaque connexion."),
+        ("totp", ["-d" | "--retirer"]) => act(w::TOTP_REMOVE, &[], "Plus aucun code à 6 chiffres n'est demandé."),
+        ("totp", ["-L" | "--liberer", user]) => free(user),
+        ("totp", _) => usage("totp, totp --ajouter|--retirer, ou totp --liberer nom"),
         ("fido", _) => usage("fido, fido --ajouter|--retirer clé, ou fido --liberer nom"),
         _ => Err(rt::BAD_ARGUMENT),
     }

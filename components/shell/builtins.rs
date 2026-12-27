@@ -1,6 +1,6 @@
 use alloc::string::String;
 use nova_cli::{fileapi::Client, protocol as w, runtime as rt};
-pub const COMMANDS: &str = "[ alias audit break cat cd chgrp chmod chown clear continue cp crond crontab df echo exit export false fido groupadd groupdel groups head help history id journal lock login logout ls man mkdir more mv netctl nsh passwd protect ps pwd resolve return rm rmdir service tail test top touch true unalias unprotect unset useradd userdel usermod users vi wc whoami";
+pub const COMMANDS: &str = "[ alias audit break cat cd chgrp chmod chown clear continue cp crond crontab df echo exit export false fido groupadd groupdel groups head help history id journal lock login logout ls man mkdir more mv netctl nsh passwd protect ps pwd resolve return rm rmdir service tail test top totp touch true unalias unprotect unset useradd userdel usermod users vi wc whoami";
 /// Session with no storage, service manager, raw console input or launcher capability.
 pub const FOCUSED_COMMANDS: &str = "[ alias break clear continue echo exit export false help history man netctl nsh resolve return test true unalias unset";
 pub fn available(fs: &Client) -> &'static str {
