@@ -1,0 +1,201 @@
+//! Commandes de comptes. nsh porte la demande au service des comptes et en affiche la réponse.
+//! Il ne voit aucun mot de passe : le noyau les fait saisir en haut de l'écran.
+use alloc::{format, string::String, vec::Vec};
+use nova_cli::{console, runtime as rt, tty};
+use tty::accounts as w;
+
+pub const COMMANDS: [&str; 13] = [
+    "whoami", "id", "groups", "users", "useradd", "userdel", "usermod", "passwd", "groupadd", "groupdel", "login", "lock", "audit",
+];
+
+/// Réponse du service : état, nombre joint et texte.
+struct Reply {
+    state: u8,
+    number: u32,
+    text: String,
+}
+
+fn request(op: u8, fields: &[&str]) -> rt::Result<Reply> {
+    let mut b = Vec::new();
+    b.try_reserve_exact(tty::ACCOUNT_BYTES).map_err(|_| rt::NO_MEMORY)?;
+    b.push(op);
+    for field in fields {
+        b.push(u8::try_from(field.len()).map_err(|_| rt::BAD_ARGUMENT)?);
+        b.extend(field.as_bytes());
+    }
+    let n = b.len();
+    b.resize(tty::ACCOUNT_BYTES, 0);
+    let n = rt::value(rt::call(tty::CONSOLE, tty::ACCOUNTS.into(), b.as_mut_ptr() as u64, n as u64))? as usize;
+    let b = b.get(..n).filter(|b| b.len() >= w::HEADER).ok_or(rt::BAD_ARGUMENT)?;
+    let text = core::str::from_utf8(&b[w::HEADER..]).map_err(|_| rt::BAD_ARGUMENT)?;
+    Ok(Reply { state: b[0], number: u32::from_le_bytes(b[1..w::HEADER].try_into().unwrap()), text: String::from(text) })
+}
+
+/// Compte connecté et droit d'administration. Rien hors d'un PC, ou sans compte.
+pub fn who() -> Option<(String, bool)> {
+    let reply = request(w::WHO, &[]).ok().filter(|r| r.state == w::OK)?;
+    let mut fields = reply.text.trim_end().split('\t');
+    Some((String::from(fields.next()?), fields.next()? == "1"))
+}
+
+fn explain(reply: &Reply) -> String {
+    String::from(match reply.state {
+        w::FORBIDDEN => "réservé à un administrateur",
+        w::FAILED => "nom ou mot de passe faux",
+        w::WAIT => return format!("trop d'essais, attends {} s", reply.number),
+        w::INVALID => "nom refusé : minuscules, chiffres et « - », 32 caractères au plus",
+        w::EXISTS => "existe déjà",
+        w::MISSING => "compte ou groupe introuvable",
+        w::IN_USE => "impossible : dernier administrateur, ou groupe principal d'un compte",
+        w::FULL => "plus de place pour un compte ou un groupe",
+        w::NO_MEMORY => "mémoire insuffisante",
+        w::NO_KEY => "clé des comptes fermée : branche la clé de démarrage, puis Ctrl+O",
+        w::UNREADABLE => "comptes illisibles sur la clé, rien n'est ouvert",
+        w::UNCERTAIN => "écriture non confirmée par la clé : rebranche-la, puis Ctrl+O, puis login",
+        w::EMPTY => "aucun compte : crée le premier avec « useradd nom »",
+        w::CANCELLED => "abandonné",
+        w::MISMATCH => "les deux mots de passe diffèrent",
+        w::CONNECTED => "un compte est déjà connecté : « logout » d'abord",
+        w::NOBODY => "personne n'est connecté : « login nom »",
+        w::PASSWORD_LENGTH => "mot de passe refusé : de 8 à 128 caractères",
+        _ => "réponse inconnue du service des comptes",
+    })
+}
+
+fn say(text: &str) -> rt::Result<()> {
+    console::printable(tty::OUTPUT, text)
+}
+fn fail(text: &str) -> rt::Result<u64> {
+    console::write(tty::ERROR, &format!("{text}\n"))?;
+    Ok(1)
+}
+
+/// Demande sans texte en retour : la phrase dit ce qui est fait.
+fn act(op: u8, fields: &[&str], done: &str) -> rt::Result<u64> {
+    let reply = request(op, fields)?;
+    if reply.state != w::OK {
+        return fail(&explain(&reply));
+    }
+    if !done.is_empty() {
+        say(&format!("{done}\n"))?;
+    }
+    Ok(0)
+}
+
+/// Toutes les lignes, demandées par morceaux.
+fn lines(op: u8, mut show: impl FnMut(&[&str]) -> rt::Result<()>) -> rt::Result<u64> {
+    let mut seen = 0;
+    loop {
+        let reply = request(op, &[&format!("{seen}")])?;
+        if reply.state != w::OK {
+            return fail(&explain(&reply));
+        }
+        let before = seen;
+        for line in reply.text.lines() {
+            show(&line.split('\t').collect::<Vec<_>>())?;
+            seen += 1;
+        }
+        if seen >= reply.number || seen == before {
+            return Ok(0);
+        }
+    }
+}
+
+fn identity(name: &str, args: &[&str]) -> rt::Result<u64> {
+    let reply = match args {
+        [] => request(w::WHO, &[])?,
+        [user] if name != "whoami" => request(w::ID, &[user])?,
+        _ => return Err(rt::BAD_ARGUMENT),
+    };
+    if name == "whoami" && matches!(reply.state, w::NOBODY | w::NO_KEY | w::EMPTY) {
+        say("anonyme\n")?;
+        return fail(&explain(&reply));
+    }
+    if reply.state != w::OK {
+        return fail(&explain(&reply));
+    }
+    let fields: Vec<_> = reply.text.trim_end().split('\t').collect();
+    let [user, admin, groups] = fields[..] else { return Err(rt::BAD_ARGUMENT) };
+    let groups = groups.replace(',', " ");
+    match name {
+        "whoami" => say(&format!("{user}\n"))?,
+        "groups" => say(&format!("{groups}\n"))?,
+        _ => say(&format!("compte={user} administrateur={} groupes={groups}\n", if admin == "1" { "oui" } else { "non" }))?,
+    }
+    Ok(0)
+}
+
+/// Mêmes numéros que `novaos_comptes::Action`.
+fn action(number: &str) -> &'static str {
+    match number {
+        "1" => "premier compte",
+        "2" => "compte créé",
+        "3" => "compte supprimé",
+        "4" => "compte suspendu",
+        "5" => "compte rétabli",
+        "6" => "mot de passe changé",
+        "7" => "groupe créé",
+        "8" => "groupe supprimé",
+        "9" => "ajouté à un groupe",
+        "10" => "retiré d'un groupe",
+        "11" => "connexion",
+        "12" => "mots de passe faux",
+        "13" => "session verrouillée",
+        "14" => "session déverrouillée",
+        "15" => "déconnexion",
+        _ => "évènement inconnu",
+    }
+}
+
+pub fn command(name: &str, args: &[&str]) -> rt::Result<u64> {
+    let usage = |text: &str| fail(&format!("usage : {text}"));
+    match (name, args) {
+        ("whoami" | "id" | "groups", _) => identity(name, args),
+        ("login", [user]) => act(w::LOGIN, &[user], ""),
+        ("login", _) => usage("login nom"),
+        ("logout", []) => act(w::LOGOUT, &[], ""),
+        ("logout", _) => usage("logout"),
+        ("lock", []) => act(w::LOCK, &[], ""),
+        ("lock", _) => usage("lock"),
+        ("useradd", [user]) if !user.starts_with('-') => act(w::ADD, &[user], &format!("Compte {user} créé.")),
+        ("useradd", ["-a", user]) => act(w::ADD, &[user, "1"], &format!("Compte administrateur {user} créé.")),
+        ("useradd", _) => usage("useradd [-a] nom    (-a : administrateur)"),
+        ("userdel", [user]) => act(w::DELETE, &[user], &format!("Compte {user} supprimé.")),
+        ("userdel", _) => usage("userdel nom"),
+        ("passwd", []) => act(w::PASSWORD, &[], "Mot de passe changé."),
+        ("passwd", [user]) => act(w::PASSWORD, &[user], "Mot de passe changé."),
+        ("passwd", _) => usage("passwd [nom]"),
+        ("usermod", ["-aG", group, user]) => act(w::JOIN, &[user, group], &format!("{user} est dans le groupe {group}.")),
+        ("usermod", ["-rG", group, user]) => act(w::LEAVE, &[user, group], &format!("{user} n'est plus dans le groupe {group}.")),
+        ("usermod", ["-L", user]) => act(w::SUSPEND, &[user], &format!("Compte {user} suspendu.")),
+        ("usermod", ["-U", user]) => act(w::RESUME, &[user], &format!("Compte {user} rétabli.")),
+        ("usermod", _) => usage("usermod -aG|-rG groupe nom, ou usermod -L|-U nom"),
+        ("groupadd", [group]) => act(w::GROUP_ADD, &[group], &format!("Groupe {group} créé.")),
+        ("groupadd", _) => usage("groupadd groupe"),
+        ("groupdel", [group]) => act(w::GROUP_DELETE, &[group], &format!("Groupe {group} supprimé.")),
+        ("groupdel", _) => usage("groupdel groupe"),
+        ("users", []) => lines(w::LIST, |fields| {
+            let [user, admin, suspended, groups] = fields else { return Err(rt::BAD_ARGUMENT) };
+            let role = if *admin == "1" { "administrateur" } else { "utilisateur" };
+            let state = if *suspended == "1" { ", suspendu" } else { "" };
+            say(&format!("{user}  {role}{state}  groupes : {}\n", groups.replace(',', " ")))
+        }),
+        ("users", _) => usage("users"),
+        ("audit", []) => lines(w::AUDIT, |fields| {
+            let [time, number, author, target, count] = fields else { return Err(rt::BAD_ARGUMENT) };
+            // Zéro : la machine n'avait pas d'heure.
+            let time = super::prompt::date("%F %T", time.parse().ok().filter(|t| *t != 0));
+            let mut line = format!("{time}  {}  {target}", action(number));
+            if author != target && *author != "?" {
+                line.push_str(&format!("  par {author}"));
+            }
+            if *count != "1" {
+                line.push_str(&format!("  ({count} fois)"));
+            }
+            line.push('\n');
+            say(&line)
+        }),
+        ("audit", _) => usage("audit"),
+        _ => Err(rt::BAD_ARGUMENT),
+    }
+}

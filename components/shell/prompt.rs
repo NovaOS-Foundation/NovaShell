@@ -5,10 +5,14 @@ use nova_cli::{console, directory, fileapi::Client, runtime as rt, tty};
 
 /// Sans PROMPT. Les sessions du port série gardent cette invite.
 pub const PLAIN: &str = "nsh> ";
-/// Invite de départ sur l'écran d'un PC. « %n@%m » s'y ajoutera avec les comptes de NovaAuth.
-pub const SCREEN: &str = "%B%F{blue}[%*]%b %F{white}[%~]%f\n%F{blue}->%B %#%b%f ";
+/// Invite de départ sur l'écran d'un PC.
+pub const SCREEN: &str = "%B%F{green}%n@%m%b %B%F{blue}[%*]%b %F{white}[%~]%f\n%F{blue}->%B %#%b%f ";
 /// Au-delà, la saisie commence sur la ligne suivante : l'éditeur réécrit une seule ligne.
 const WIDEST: usize = 60;
+
+/// Nom affiché tant que personne n'est connecté, et nom de la machine.
+const NOBODY: &str = "anonyme";
+const MACHINE: &str = "novaos";
 
 /// Octets affichés au plus, pour qu'un chemin long répété n'épuise pas la mémoire.
 const LIMIT: usize = 16 * 1024;
@@ -37,7 +41,9 @@ impl Prompt {
             None
         };
         let path = if source.contains("%~") && fs.has_ports() { directory::cwd(fs).ok() } else { None };
-        let mut above = expand(source, clock, path.as_deref().unwrap_or("?"));
+        let user = if source.contains("%n") || source.contains("%#") { super::accounts::who() } else { None };
+        let user = user.as_ref().map_or((NOBODY, false), |(name, admin)| (name.as_str(), *admin));
+        let mut above = expand(source, clock, path.as_deref().unwrap_or("?"), user);
         let mut last = above.pop().unwrap_or_default();
         if last.iter().map(|(_, s)| s.len()).sum::<usize>() > WIDEST {
             above.push(core::mem::take(&mut last));
@@ -110,7 +116,7 @@ impl Lines {
 }
 
 /// Une seule lecture : une valeur insérée n'est jamais relue comme un code.
-pub fn expand(source: &str, clock: Option<u64>, path: &str) -> Vec<Line> {
+pub fn expand(source: &str, clock: Option<u64>, path: &str, user: (&str, bool)) -> Vec<Line> {
     let mut out = Lines { lines: vec![Line::new()], style: 0, bytes: 0 };
     let mut rest = source;
     while let Some(at) = rest.find('%') {
@@ -123,12 +129,12 @@ pub fn expand(source: &str, clock: Option<u64>, path: &str) -> Vec<Line> {
         let mut used = 2;
         match rest.as_bytes().get(1) {
             Some(b'%') => out.text("%"),
-            // Aucune session n'a encore de compte ni la machine de nom.
-            Some(b'n' | b'm') => (),
+            Some(b'n') => out.text(user.0),
+            Some(b'm') => out.text(MACHINE),
             Some(b'*') => out.text(&date("%T", clock)),
             Some(b'~') => out.text(path),
-            // « # » désignera une session privilégiée, qui n'existe pas encore.
-            Some(b'#') => out.text("%"),
+            // Comme zsh : « # » pour un administrateur.
+            Some(b'#') => out.text(if user.1 { "#" } else { "%" }),
             Some(b'B') => out.style |= tty::STYLE_BOLD,
             Some(b'b') => out.style &= !tty::STYLE_BOLD,
             Some(b'f') => out.style &= tty::STYLE_BOLD,
@@ -164,7 +170,7 @@ fn civil(days: u64) -> (u64, u64, u64) {
 }
 
 /// Codes numériques de strftime. L'heure est celle de l'horloge de la machine, sans fuseau.
-fn date(format: &str, clock: Option<u64>) -> String {
+pub fn date(format: &str, clock: Option<u64>) -> String {
     let mut out = String::new();
     let (year, month, day) = civil(clock.unwrap_or(0) / 86_400);
     let time = clock.unwrap_or(0) % 86_400;

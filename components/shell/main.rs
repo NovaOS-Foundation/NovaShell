@@ -8,6 +8,7 @@ mod instances;
 #[allow(dead_code)]
 #[path = "../../novaOS/abi/service_process.rs"]
 mod service_process;
+mod accounts;
 mod aliases;
 mod builtins;
 mod capabilities;

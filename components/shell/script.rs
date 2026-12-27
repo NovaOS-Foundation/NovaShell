@@ -424,6 +424,13 @@ impl<'a> Engine<'a> {
             "netctl" => super::netctl::command(&argv,f.language()==nova_cli::documentation::Language::French)?,
             "journal" => super::journal::command(&argv)?,
             "service" => super::services::command(&argv)?,
+            "logout" => {
+                // La session se ferme avec le compte : la suivante est anonyme.
+                let status = super::accounts::command("logout", &argv)?;
+                if status == 0 { return Ok(Flow::Exit(0)); }
+                status
+            }
+            _ if super::accounts::COMMANDS.contains(&name.as_str()) => super::accounts::command(&name, &argv)?,
             "@services" if depth == 0 => {
                 super::services::run(&argv)?;
                 0
