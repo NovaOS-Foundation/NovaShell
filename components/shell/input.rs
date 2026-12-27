@@ -74,6 +74,7 @@ impl Input {
             5 => Key::End,
             2 => Key::Left,
             6 => Key::Right,
+            12 => Key::Clear,
             27 => {
                 let prefix = byte()?;
                 if !matches!(prefix, b'[' | b'O') {

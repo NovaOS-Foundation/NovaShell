@@ -52,7 +52,7 @@ pub fn line(
             Key::Eof if s.is_empty() => { write(tty::OUTPUT, "\n")?; return Err(END_OF_INPUT); }
             #[cfg(feature = "nsh-hid-6e")]
             Key::Eof if pos < s.len() => { s.remove(pos); }
-            #[cfg(feature = "nsh-hid-6e")]
+            // Écran effacé, puis l'invite et la ligne en cours en haut, curseur à sa place.
             Key::Clear => {
                 console_action(tty::CLEAR_SCREEN)?;
                 prompt.draw()?;
