@@ -74,9 +74,9 @@ pub fn answer(name: &str, args: &[&str], lang: documentation::Language, focused:
                 && !journal_option
                 && !matches!(
                     (name, arg),
-                    ("protect", "--duree")
-                        | ("passwd", "--secours")
-                        | ("fido" | "totp" | "piv", "--ajouter" | "--retirer" | "--liberer" | "-a" | "-d" | "-L")
+                    ("protect", "--duration")
+                        | ("passwd", "--recovery")
+                        | ("fido" | "totp" | "piv", "--add" | "--remove" | "--release" | "-a" | "-d" | "-L")
                 )
             {
                 return invalid(arg, error_language, focused);

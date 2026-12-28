@@ -235,7 +235,7 @@ fn add(user: &str, fields: &[&str], done: &str) -> rt::Result<u64> {
 /// Durée des accords donnés aux programmes, en minutes.
 pub fn duration(minutes: Option<&str>) -> rt::Result<u64> {
     let default = format!("{}", w::DURATION_DEFAULT);
-    let minutes = minutes.map(|m| if matches!(m, "defaut" | "défaut") { &default } else { m });
+    let minutes = minutes.map(|m| if m == "default" { &default } else { m });
     let reply = request(w::DURATION, minutes.as_slice())?;
     match reply.state {
         w::OK => {
@@ -247,7 +247,7 @@ pub fn duration(minutes: Option<&str>) -> rt::Result<u64> {
             })?;
             Ok(0)
         }
-        w::INVALID => fail("durée refusée : de 0 à 60 minutes, ou « defaut »"),
+        w::INVALID => fail("durée refusée : de 0 à 60 minutes, ou « default »"),
         _ => fail(&explain(&reply)),
     }
 }
@@ -267,9 +267,9 @@ fn keys(op: u8) -> rt::Result<u64> {
     }
     if reply.number == 0 {
         say(if op == w::CARDS {
-            "Aucune carte PIV. « piv --ajouter nom » en inscrit une.\n"
+            "Aucune carte PIV. « piv --add nom » en inscrit une.\n"
         } else {
-            "Aucune clé de sécurité. « fido --ajouter nom » en inscrit une.\n"
+            "Aucune clé de sécurité. « fido --add nom » en inscrit une.\n"
         })?;
         return Ok(0);
     }
@@ -388,24 +388,24 @@ pub fn command(name: &str, args: &[&str]) -> rt::Result<u64> {
         ("userdel", [user]) => act(w::DELETE, &[user], &format!("Compte {user} supprimé.")),
         ("userdel", _) => usage("userdel nom"),
         ("passwd", []) => act(w::PASSWORD, &[], "Mot de passe changé."),
-        ("passwd", ["--secours"]) => act(w::RECOVERY, &[], "Code de secours remplacé. L'ancien ne marche plus : jette ton ancien papier."),
+        ("passwd", ["--recovery"]) => act(w::RECOVERY, &[], "Code de secours remplacé. L'ancien ne marche plus : jette ton ancien papier."),
         ("passwd", [user]) if connected()?.as_deref() == Some(*user) => act(w::PASSWORD, &[user], "Mot de passe changé."),
         ("passwd", [user]) => act(w::PASSWORD, &[user], &format!(
             "Mot de passe provisoire donné à {user}, à changer dès la connexion.\n\
              Ses fichiers chiffrés ne se rouvrent qu'avec son ancien mot de passe ou son code de secours."
         )),
-        ("passwd", _) => usage("passwd [nom], ou passwd --secours pour un nouveau code de secours"),
+        ("passwd", _) => usage("passwd [nom], ou passwd --recovery pour un nouveau code de secours"),
         ("usermod", ["-aG", group, user]) => act(w::JOIN, &[user, group], &format!("{user} est dans le groupe {group}.")),
         ("usermod", ["-rG", group, user]) => act(w::LEAVE, &[user, group], &format!("{user} n'est plus dans le groupe {group}.")),
         ("usermod", ["-L", user]) => act(w::SUSPEND, &[user], &format!("Compte {user} suspendu.")),
         ("usermod", ["-U", user]) => act(w::RESUME, &[user], &format!("Compte {user} rétabli.")),
-        ("usermod", ["--force", "aucune", user] | [user, "--force", "aucune"]) => act(w::REQUIRE, &[user, ""], &format!(
+        ("usermod", ["--force", "none", user] | [user, "--force", "none"]) => act(w::REQUIRE, &[user, ""], &format!(
             "{user} peut de nouveau se passer de seconde méthode. S'il en a une, elle reste demandée jusqu'à son retrait."
         )),
         ("usermod", ["--force", method, user] | [user, "--force", method]) if METHODS.contains(method) => act(w::REQUIRE, &[user, method], &format!(
             "{user} devra utiliser la méthode {method}, à inscrire à sa prochaine connexion s'il ne l'a pas encore."
         )),
-        ("usermod", _) => usage("usermod -aG|-rG groupe nom, usermod -L|-U nom, ou usermod --force yubikey|totp|piv|aucune nom"),
+        ("usermod", _) => usage("usermod -aG|-rG groupe nom, usermod -L|-U nom, ou usermod --force yubikey|totp|piv|none nom"),
         ("groupadd", [group]) => act(w::GROUP_ADD, &[group], &format!("Groupe {group} créé.")),
         ("groupadd", _) => usage("groupadd groupe"),
         ("groupdel", [group]) => act(w::GROUP_DELETE, &[group], &format!("Groupe {group} supprimé.")),
@@ -434,32 +434,32 @@ pub fn command(name: &str, args: &[&str]) -> rt::Result<u64> {
         }),
         ("audit", _) => usage("audit"),
         ("fido", []) => keys(w::KEYS),
-        ("fido", ["-a" | "--ajouter", key]) => act(w::KEY_ADD, &[key], &format!(
+        ("fido", ["-a" | "--add", key]) => act(w::KEY_ADD, &[key], &format!(
             "Clé {key} inscrite. La retirer du PC verrouille l'écran."
         )),
-        ("fido", ["-d" | "--retirer", key]) => act(w::KEY_REMOVE, &[key], &format!("Clé {key} retirée du compte.")),
-        ("fido", ["-L" | "--liberer", user]) => free(user),
+        ("fido", ["-d" | "--remove", key]) => act(w::KEY_REMOVE, &[key], &format!("Clé {key} retirée du compte.")),
+        ("fido", ["-L" | "--release", user]) => free(user),
         ("totp", []) => {
             let reply = request(w::TOTP, &[])?;
             match (reply.state, reply.number) {
-                (w::OK, 0) => say("Pas de codes à 6 chiffres. « totp --ajouter » en demande à chaque connexion.\n"),
+                (w::OK, 0) => say("Pas de codes à 6 chiffres. « totp --add » en demande à chaque connexion.\n"),
                 (w::OK, _) => say("Un code à 6 chiffres est demandé à chaque connexion.\n"),
                 _ => return fail(&explain(&reply)),
             }?;
             Ok(0)
         }
-        ("totp", ["-a" | "--ajouter"]) => act(w::TOTP_ADD, &[], "Un code de ton application est maintenant demandé à chaque connexion."),
-        ("totp", ["-d" | "--retirer"]) => act(w::TOTP_REMOVE, &[], "Plus aucun code à 6 chiffres n'est demandé."),
-        ("totp", ["-L" | "--liberer", user]) => free(user),
-        ("totp", _) => usage("totp, totp --ajouter|--retirer, ou totp --liberer nom"),
+        ("totp", ["-a" | "--add"]) => act(w::TOTP_ADD, &[], "Un code de ton application est maintenant demandé à chaque connexion."),
+        ("totp", ["-d" | "--remove"]) => act(w::TOTP_REMOVE, &[], "Plus aucun code à 6 chiffres n'est demandé."),
+        ("totp", ["-L" | "--release", user]) => free(user),
+        ("totp", _) => usage("totp, totp --add|--remove, ou totp --release nom"),
         ("piv", []) => keys(w::CARDS),
-        ("piv", ["-a" | "--ajouter", key]) => act(w::CARD_ADD, &[key], &format!(
+        ("piv", ["-a" | "--add", key]) => act(w::CARD_ADD, &[key], &format!(
             "Carte {key} inscrite. La retirer du PC verrouille l'écran."
         )),
-        ("piv", ["-d" | "--retirer", key]) => act(w::CARD_REMOVE, &[key], &format!("Carte {key} retirée du compte.")),
-        ("piv", ["-L" | "--liberer", user]) => free(user),
-        ("piv", _) => usage("piv, piv --ajouter|--retirer carte, ou piv --liberer nom"),
-        ("fido", _) => usage("fido, fido --ajouter|--retirer clé, ou fido --liberer nom"),
+        ("piv", ["-d" | "--remove", key]) => act(w::CARD_REMOVE, &[key], &format!("Carte {key} retirée du compte.")),
+        ("piv", ["-L" | "--release", user]) => free(user),
+        ("piv", _) => usage("piv, piv --add|--remove carte, ou piv --release nom"),
+        ("fido", _) => usage("fido, fido --add|--remove clé, ou fido --release nom"),
         _ => Err(rt::BAD_ARGUMENT),
     }
 }

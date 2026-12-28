@@ -81,10 +81,10 @@ fn change(fs: &mut Client, action: u8, name: &str) -> rt::Result<u64> {
 
 pub fn command(fs: &mut Client, name: &str, args: &[&str]) -> rt::Result<u64> {
     let (action, path) = match (name, args) {
-        ("protect", ["--duree"]) => return accounts::duration(None),
-        ("protect", ["--duree", minutes]) => return accounts::duration(Some(minutes)),
+        ("protect", ["--duration"]) => return accounts::duration(None),
+        ("protect", ["--duration", minutes]) => return accounts::duration(Some(minutes)),
         ("protect", [path] | ["--", path]) => (w::SEAL_PROTECT, path),
-        ("protect", _) => return fail("usage : protect fichier-ou-dossier, ou protect --duree [minutes|defaut] pour la durée des accords"),
+        ("protect", _) => return fail("usage : protect fichier-ou-dossier, ou protect --duration [minutes|default] pour la durée des accords"),
         (_, [path] | ["--", path]) => (w::SEAL_SHARE, path),
         _ => return fail("usage : unprotect copie    (faite avec cp : l'original reste surprotégé)"),
     };
