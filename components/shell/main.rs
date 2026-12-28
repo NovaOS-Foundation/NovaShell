@@ -223,7 +223,7 @@ fn session() -> rt::Result<()> {
         }
         if !lost && matches!(account, Some(Some(_))) && fs.simple(nova_cli::protocol::STAT, 0).is_err() {
             lost = true;
-            console::write(tty::ERROR, "La clé ne rend plus tes fichiers. Tape « logout », rebranche-la, puis Ctrl+O et « login ».\n")?;
+            console::write(tty::ERROR, "La clé ne rend plus tes fichiers. Tape « logout », rebranche-la, puis Ctrl+O et connecte-toi.\n")?;
         }
     };
     if account.is_some() {

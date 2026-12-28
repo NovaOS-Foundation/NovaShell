@@ -76,6 +76,7 @@ pub fn answer(name: &str, args: &[&str], lang: documentation::Language, focused:
                     (name, arg),
                     ("protect", "--duration")
                         | ("passwd", "--recovery")
+                        | ("usb", "--block" | "--unblock" | "-b" | "-u")
                         | ("fido" | "totp" | "piv", "--add" | "--remove" | "--release" | "-a" | "-d" | "-L")
                 )
             {

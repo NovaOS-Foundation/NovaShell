@@ -4,8 +4,8 @@ use alloc::{format, string::String, vec::Vec};
 use nova_cli::{console, runtime as rt, tty};
 use tty::accounts as w;
 
-pub const COMMANDS: [&str; 16] = [
-    "whoami", "id", "groups", "users", "useradd", "userdel", "usermod", "passwd", "groupadd", "groupdel", "login", "lock", "audit", "fido", "totp", "piv",
+pub const COMMANDS: [&str; 17] = [
+    "whoami", "id", "groups", "users", "useradd", "userdel", "usermod", "passwd", "groupadd", "groupdel", "login", "lock", "audit", "fido", "totp", "piv", "usb",
 ];
 
 /// Réponse du service : état, nombre joint et texte.
@@ -365,6 +365,10 @@ fn action(number: &str) -> &'static str {
         "33" => "codes à 6 chiffres retirés",
         "34" => "carte PIV ajoutée",
         "35" => "carte PIV retirée",
+        "36" => "ports USB bloqués",
+        "37" => "ports USB débloqués",
+        "38" => "ports USB du serveur bloqués",
+        "39" => "ports USB du serveur débloqués",
         _ => "évènement inconnu",
     }
 }
@@ -411,11 +415,12 @@ pub fn command(name: &str, args: &[&str]) -> rt::Result<u64> {
         ("groupdel", [group]) => act(w::GROUP_DELETE, &[group], &format!("Groupe {group} supprimé.")),
         ("groupdel", _) => usage("groupdel groupe"),
         ("users", []) => lines(w::LIST, |fields| {
-            let [user, admin, suspended, groups, method] = fields else { return Err(rt::BAD_ARGUMENT) };
+            let [user, admin, suspended, groups, method, usb] = fields else { return Err(rt::BAD_ARGUMENT) };
             let role = if *admin == "1" { "administrateur" } else { "utilisateur" };
             let state = if *suspended == "1" { ", suspendu" } else { "" };
             let required = if method.is_empty() { String::new() } else { format!("  exigé : {method}") };
-            say(&format!("{user}  {role}{state}  groupes : {}{required}\n", groups.replace(',', " ")))
+            let usb = if *usb == "1" { "  USB bloqué" } else { "" };
+            say(&format!("{user}  {role}{state}  groupes : {}{required}{usb}\n", groups.replace(',', " ")))
         }),
         ("users", _) => usage("users"),
         ("audit", []) => lines(w::AUDIT, |fields| {
@@ -459,6 +464,26 @@ pub fn command(name: &str, args: &[&str]) -> rt::Result<u64> {
         ("piv", ["-d" | "--remove", key]) => act(w::CARD_REMOVE, &[key], &format!("Carte {key} retirée du compte.")),
         ("piv", ["-L" | "--release", user]) => free(user),
         ("piv", _) => usage("piv, piv --add|--remove carte, ou piv --release nom"),
+        ("usb", []) => {
+            let reply = request(w::USB_STATE, &[])?;
+            if reply.state != w::OK {
+                return fail(&explain(&reply));
+            }
+            say(match reply.number {
+                0 => "Ports USB ouverts : un nouvel appareil attend ton accord.\n",
+                2 => "Ports USB bloqués pour ton compte.\n",
+                _ => "Ports USB bloqués pour tout le serveur.\n",
+            })?;
+            if reply.number != 0 {
+                say("Restent admis : le clavier déjà branché, ta clé de sécurité et la clé de démarrage.\n")?;
+            }
+            Ok(0)
+        }
+        ("usb", ["-b" | "--block"]) => act(w::USB_BLOCK, &[], "Ports USB bloqués pour tout le serveur, écran de connexion compris."),
+        ("usb", ["-b" | "--block", user]) => act(w::USB_BLOCK, &[user], &format!("Ports USB bloqués pendant les sessions de {user}.")),
+        ("usb", ["-u" | "--unblock"]) => act(w::USB_ALLOW, &[], "Ports USB du serveur débloqués. Un compte bloqué le reste."),
+        ("usb", ["-u" | "--unblock", user]) => act(w::USB_ALLOW, &[user], &format!("Ports USB débloqués pour {user}.")),
+        ("usb", _) => usage("usb, ou usb --block|--unblock [nom]    (sans nom : tout le serveur)"),
         ("fido", _) => usage("fido, fido --add|--remove clé, ou fido --release nom"),
         _ => Err(rt::BAD_ARGUMENT),
     }
